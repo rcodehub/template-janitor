@@ -1102,6 +1102,102 @@ def get_container(container_name):
     return jsonify(redact_inspect(inspect_data))
 
 
+# ---- Deleted templates: list and restore ------------------------------------------------------
+_DELETED_PREFIX = re.compile(r'^(\d{8})-(\d{6})-(.+)$')
+
+
+def list_deleted_templates():
+    """Every template copy kept when something was deleted: single deletes (deleted-templates/,
+    file name is '<timestamp>-<original name>') and bulk cleanups (auto-cleanup/<timestamp>/)."""
+    found = []
+
+    def add(rel_id, folder_name, filename, path, stamp_source):
+        m = _DELETED_PREFIX.match(filename) if stamp_source == 'name' else None
+        original = m.group(3) if m else filename
+        if not validate_filename(original):
+            return
+        try:
+            when = datetime.strptime(m.group(1) + m.group(2), '%Y%m%d%H%M%S') if m else \
+                datetime.strptime(folder_name, '%Y%m%d-%H%M%S')
+        except ValueError:
+            when = datetime.fromtimestamp(os.path.getmtime(path))
+        found.append({
+            'id': rel_id,
+            'filename': original,
+            'deleted_at': when.isoformat(),
+            'size': os.path.getsize(path),
+            'source': 'cleanup' if rel_id.startswith('auto-cleanup/') else 'delete',
+            'exists': os.path.exists(os.path.join(TEMPLATE_DIR, original)),
+        })
+
+    single = os.path.join(BACKUP_DIR, 'deleted-templates')
+    if os.path.isdir(single):
+        for name in os.listdir(single):
+            p = os.path.join(single, name)
+            if os.path.isfile(p):
+                add(f'deleted-templates/{name}', '', name, p, 'name')
+    bulk = os.path.join(BACKUP_DIR, 'auto-cleanup')
+    if os.path.isdir(bulk):
+        for folder in os.listdir(bulk):
+            fp = os.path.join(bulk, folder)
+            if os.path.isdir(fp):
+                for name in os.listdir(fp):
+                    p = os.path.join(fp, name)
+                    if os.path.isfile(p):
+                        add(f'auto-cleanup/{folder}/{name}', folder, name, p, 'folder')
+    return sorted(found, key=lambda x: x['deleted_at'], reverse=True)
+
+
+@app.route('/api/deleted-templates', methods=['GET'])
+@require_api_key
+def get_deleted_templates():
+    """Deleted templates that can be restored (newest first)"""
+    return jsonify(list_deleted_templates())
+
+
+@app.route('/api/deleted-templates/restore', methods=['POST'])
+@require_api_key
+def restore_deleted_templates():
+    """Restore deleted templates under their original names (no timestamp).
+    Body: {"ids": [...], "overwrite": false}. An existing template with the same name is kept
+    (reported as 'exists') unless overwrite is true; overwritten files are saved first."""
+    data = request.get_json(silent=True) or {}
+    ids = data.get('ids')
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
+        return jsonify({'error': 'ids must be a non-empty list'}), 400
+    overwrite = data.get('overwrite') is True
+    known = {d['id']: d for d in list_deleted_templates()}
+
+    restored, skipped = [], []
+    for rid in ids:
+        entry = known.get(rid)
+        if not entry:
+            skipped.append({'id': rid, 'reason': 'not found'})
+            continue
+        source = safe_path_join(BACKUP_DIR, rid)
+        target = safe_path_join(TEMPLATE_DIR, entry['filename'])
+        if source is None or target is None or not os.path.isfile(source):
+            skipped.append({'id': rid, 'reason': 'not found'})
+            continue
+        try:
+            if os.path.exists(target):
+                if not overwrite:
+                    skipped.append({'id': rid, 'filename': entry['filename'], 'reason': 'exists'})
+                    continue
+                keep = os.path.join(BACKUP_DIR, 'edited-templates')
+                os.makedirs(keep, exist_ok=True)
+                shutil.copy2(target, os.path.join(keep, f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{entry['filename']}"))
+                relax_permissions(keep)
+            shutil.copy2(source, target)
+            os.chmod(target, 0o644)
+            os.remove(source)  # it is a live template again; the list should not offer it twice
+            restored.append(entry['filename'])
+        except Exception as e:
+            print(f"Error restoring {rid}: {e}")
+            skipped.append({'id': rid, 'filename': entry['filename'], 'reason': 'error'})
+    return jsonify({'success': True, 'restored': restored, 'skipped': skipped, 'count': len(restored)})
+
+
 @app.route('/api/backups', methods=['GET'])
 @require_api_key
 def list_backups():

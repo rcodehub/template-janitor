@@ -21,6 +21,8 @@ function App() {
   const [apiKey, setApiKey] = React.useState(localStorage.getItem('apiKey') || '');
   const [showApiKeyPrompt, setShowApiKeyPrompt] = React.useState(!localStorage.getItem('apiKey'));
   const [authRequired, setAuthRequired] = React.useState(true);
+  const [deletedTemplates, setDeletedTemplates] = React.useState([]);
+  const [selectedDeleted, setSelectedDeleted] = React.useState([]);
   const [searchTerm, setSearchTerm] = React.useState('');
   const [filterStatus, setFilterStatus] = React.useState('all'); // all, matched, unmatched
   const [sortBy, setSortBy] = React.useState('name'); // name, size, date
@@ -112,6 +114,7 @@ function App() {
       fetchTemplates();
       fetchContainers();
       fetchBackups();
+      fetchDeleted();
     }
   }, [apiKey, showApiKeyPrompt, authRequired]);
 
@@ -162,6 +165,61 @@ function App() {
     }
   };
 
+  const fetchDeleted = async () => {
+    try {
+      const response = await fetchWithAuth(`${API_URL}/api/deleted-templates`);
+      const data = await response.json();
+      setDeletedTemplates(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error('Error fetching deleted templates:', error);
+    }
+  };
+
+  const restoreDeleted = async (ids) => {
+    if (!ids.length) return;
+    setLoading(true);
+    try {
+      const post = async (list, overwrite) => {
+        const r = await fetchWithAuth(`${API_URL}/api/deleted-templates/restore`, {
+          method: 'POST',
+          body: JSON.stringify({ ids: list, overwrite })
+        });
+        return r.json();
+      };
+      let result = await post(ids, false);
+      let restored = result.restored ? result.restored.length : 0;
+      const exists = (result.skipped || []).filter(s => s.reason === 'exists');
+      if (exists.length > 0 && window.confirm(
+        `${exists.length} template(s) with the same name already exist:\n\n` +
+        exists.slice(0, 10).map(s => s.filename).join('\n') +
+        `\n\nOK = replace them with the restored copy (the current one is saved first).  Cancel = keep the current ones.`)) {
+        const again = await post(exists.map(s => s.id), true);
+        restored += again.restored ? again.restored.length : 0;
+      }
+      alert(`Restored ${restored} template(s)`);
+    } catch (error) {
+      console.error('Error restoring templates:', error);
+      alert('Error restoring templates');
+    }
+    setSelectedDeleted([]);
+    await fetchDeleted();
+    fetchTemplates();
+    fetchStats();
+    setLoading(false);
+  };
+
+  // Newest deleted copy of each template that is not currently present
+  const newestDeletedIds = () => {
+    const seen = new Set();
+    const ids = [];
+    for (const d of deletedTemplates) {
+      if (d.exists || seen.has(d.filename)) continue;
+      seen.add(d.filename);
+      ids.push(d.id);
+    }
+    return ids;
+  };
+
   const fetchVersion = async () => {
     try {
       const response = await fetch(`${API_URL}/api/version`);
@@ -199,6 +257,7 @@ function App() {
         alert('Template deleted successfully');      
         fetchTemplates();
         fetchStats();
+        fetchDeleted();
       } else if (response.status === 409) {
         if (window.confirm(`${filename} is IN USE by a container. Delete it anyway? (a backup copy is kept)`)) {
           const forced = await fetchWithAuth(`${API_URL}/api/templates/${encodeURIComponent(filename)}?force=true`, { method: 'DELETE' });
@@ -627,7 +686,8 @@ function App() {
       'dashboard': 'Dashboard',
       'templates': `Templates (${getFilteredAndSortedTemplates().length}/${templates.length})`,
       'containers': `Containers (${containers.length})`,
-      'backups': `Backups (${backups.length})`
+      'backups': `Backups (${backups.length})`,
+      'deleted': `Deleted templates (${deletedTemplates.length})`
     };
     return titles[activeTab] || 'Dashboard';
   };
@@ -901,6 +961,7 @@ function App() {
     setSelectedTemplates([]);
     fetchTemplates();
     fetchStats();
+    fetchDeleted();
     setLoading(false);
     alert(`Deleted ${deleted} of ${chosen.length} selected templates`);
   };
@@ -1344,6 +1405,13 @@ function App() {
         },
           React.createElement('i', { className: 'lni lni-cloud-upload nav-icon' }),
           React.createElement('span', null, 'Backups')
+        ),
+        React.createElement('div', {
+          className: `nav-item ${activeTab === 'deleted' ? 'active' : ''}`,
+          onClick: () => { setActiveTab('deleted'); fetchDeleted(); setMobileMenuOpen(false); }
+        },
+          React.createElement('i', { className: 'lni lni-trash-can nav-icon' }),
+          React.createElement('span', null, 'Deleted')
         )
       ),
       // Sidebar Footer
@@ -1435,6 +1503,22 @@ function App() {
           }, 
             React.createElement('i', { className: 'lni lni-reload' }),
             React.createElement('span', { style: { marginLeft: '4px' } }, 'Refresh')
+          ),
+          activeTab === 'deleted' && deletedTemplates.length > 0 && React.createElement(React.Fragment, null,
+            selectedDeleted.length > 0 && React.createElement('button', {
+              className: 'top-bar-button primary',
+              onClick: () => restoreDeleted(selectedDeleted),
+              disabled: loading
+            }, `Restore selected (${selectedDeleted.length})`),
+            React.createElement('button', {
+              className: 'top-bar-button',
+              onClick: () => {
+                const ids = newestDeletedIds();
+                if (ids.length === 0) { alert('Nothing to restore: every deleted template already exists again.'); return; }
+                if (window.confirm(`Restore the newest copy of ${ids.length} deleted template(s) that are missing?`)) restoreDeleted(ids);
+              },
+              disabled: loading
+            }, 'Restore all missing')
           ),
           activeTab === 'backups' && selectedBackups.length > 0 && React.createElement(React.Fragment, null,
             React.createElement('span', { className: 'selection-count' }, `${selectedBackups.length} selected`),
@@ -1934,6 +2018,76 @@ function App() {
               )
             )
           )
+      ) : null,
+      activeTab === 'deleted' ? React.createElement('div', { className: 'templates' },
+        React.createElement('div', { className: 'filter-bar' },
+          React.createElement('div', { className: 'search-box' },
+            React.createElement('input', {
+              type: 'text',
+              placeholder: '🔍 Search deleted templates...',
+              value: searchTerm,
+              onChange: (e) => setSearchTerm(e.target.value),
+              className: 'search-input'
+            })
+          )
+        ),
+        React.createElement('p', { style: { color: 'var(--unraid-text-secondary)', margin: '8px 0 12px' } },
+          'Every template you delete is kept here. Restore puts it back in your templates folder under its original name.'),
+        (() => {
+          const rows = deletedTemplates.filter(d => !searchTerm || d.filename.toLowerCase().includes(searchTerm.toLowerCase()));
+          if (rows.length === 0) {
+            return React.createElement('div', { className: 'empty-state' }, deletedTemplates.length === 0 ? 'No deleted templates.' : 'No matches.');
+          }
+          return React.createElement('div', { className: 'table-container' },
+            React.createElement('table', null,
+              React.createElement('thead', null,
+                React.createElement('tr', null,
+                  React.createElement('th', null,
+                    React.createElement('input', {
+                      type: 'checkbox',
+                      onChange: (e) => {
+                        const visible = rows.map(r => r.id);
+                        setSelectedDeleted(prev => e.target.checked
+                          ? Array.from(new Set([...prev, ...visible]))
+                          : prev.filter(i => !visible.includes(i)));
+                      },
+                      checked: rows.length > 0 && rows.every(r => selectedDeleted.includes(r.id))
+                    })
+                  ),
+                  React.createElement('th', null, 'Template'),
+                  React.createElement('th', null, 'Deleted'),
+                  React.createElement('th', null, 'Size'),
+                  React.createElement('th', null, 'Status'),
+                  React.createElement('th', null, '')
+                )
+              ),
+              React.createElement('tbody', null,
+                rows.map(d => React.createElement('tr', { key: d.id },
+                  React.createElement('td', null,
+                    React.createElement('input', {
+                      type: 'checkbox',
+                      checked: selectedDeleted.includes(d.id),
+                      onChange: () => setSelectedDeleted(prev => prev.includes(d.id) ? prev.filter(i => i !== d.id) : [...prev, d.id])
+                    })
+                  ),
+                  React.createElement('td', null, d.filename),
+                  React.createElement('td', null, new Date(d.deleted_at).toLocaleString()),
+                  React.createElement('td', null, `${(d.size / 1024).toFixed(1)} KB`),
+                  React.createElement('td', null,
+                    d.exists
+                      ? React.createElement('span', { className: 'status-badge status-unused' }, 'Name in use')
+                      : React.createElement('span', { className: 'status-badge status-matched' }, 'Can restore')),
+                  React.createElement('td', null,
+                    React.createElement('button', {
+                      className: 'btn btn-primary btn-small',
+                      onClick: () => restoreDeleted([d.id]),
+                      disabled: loading
+                    }, 'Restore'))
+                ))
+              )
+            )
+          );
+        })()
       ) : null,
       activeTab === 'backups' ? React.createElement('div', { className: 'backups' },
         // No section header - actions moved to top bar

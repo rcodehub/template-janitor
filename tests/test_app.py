@@ -250,3 +250,36 @@ def test_delete_refuses_when_docker_unreachable(env):
     c = app.app.test_client()
     assert c.delete("/api/templates/my-plex.xml", headers=H).status_code == 503
     assert (tpl / "my-plex.xml").exists()
+
+
+def test_deleted_templates_can_be_restored_without_timestamp(client, env):
+    tpl = env[1]
+    client.delete("/api/templates/my-oldapp.xml", headers=H)
+    items = client.get("/api/deleted-templates", headers=H).json
+    assert [i["filename"] for i in items] == ["my-oldapp.xml"]          # timestamp stripped
+    assert items[0]["source"] == "delete" and items[0]["exists"] is False
+    r = client.post("/api/deleted-templates/restore", json={"ids": [items[0]["id"]]}, headers=H).json
+    assert r["restored"] == ["my-oldapp.xml"]
+    assert "<Name>oldapp</Name>" in (tpl / "my-oldapp.xml").read_text()
+    assert client.get("/api/deleted-templates", headers=H).json == []
+
+
+def test_restore_from_bulk_cleanup_and_existing_name_conflict(client, env):
+    tpl = env[1]
+    client.post("/api/templates/cleanup", json={"dry_run": False}, headers=H)
+    item = client.get("/api/deleted-templates", headers=H).json[0]
+    assert item["id"].startswith("auto-cleanup/") and item["source"] == "cleanup"
+    (tpl / "my-oldapp.xml").write_text("<Container><Name>newer</Name></Container>")
+    r = client.post("/api/deleted-templates/restore", json={"ids": [item["id"]]}, headers=H).json
+    assert r["skipped"][0]["reason"] == "exists" and "newer" in (tpl / "my-oldapp.xml").read_text()
+    r = client.post("/api/deleted-templates/restore", json={"ids": [item["id"]], "overwrite": True}, headers=H).json
+    assert r["restored"] == ["my-oldapp.xml"] and "oldapp" in (tpl / "my-oldapp.xml").read_text()
+    assert any((env[2] / "edited-templates").glob("*my-oldapp.xml"))   # the replaced file was saved
+
+
+def test_restore_rejects_bad_ids(client, env):
+    for bad in (["../../etc/passwd"], ["deleted-templates/../../x.xml"], ["nope.xml"]):
+        r = client.post("/api/deleted-templates/restore", json={"ids": bad}, headers=H).json
+        assert r["restored"] == [] and r["skipped"][0]["reason"] == "not found"
+    assert client.post("/api/deleted-templates/restore", json={"ids": []}, headers=H).status_code == 400
+    assert client.get("/api/deleted-templates").status_code == 401
