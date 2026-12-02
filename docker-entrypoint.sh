@@ -22,5 +22,5 @@ if [ $# -gt 0 ]; then
     exec "$@"
 else
     # Start Flask app
-    exec python app.py
+    exec gunicorn -b 0.0.0.0:8889 -w 1 --threads 4 --timeout 60 app:app
 fi

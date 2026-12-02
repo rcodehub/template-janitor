@@ -1,14 +1,14 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>DockerTemplateManager</Name>
-  <Repository>ghcr.io/qballjos/docker-template-manager:latest</Repository>
-  <Registry>https://github.com/qballjos/docker-template-manager/pkgs/container/docker-template-manager</Registry>
+  <Repository>ghcr.io/rcodehub/docker-template-manager:latest</Repository>
+  <Registry>https://github.com/rcodehub/docker-template-manager/pkgs/container/docker-template-manager</Registry>
   <Network>bridge</Network>
   <MyIP/>
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/Qballjos/docker-template-manager/issues</Support>
-  <Project>https://github.com/Qballjos/docker-template-manager</Project>
+  <Support>https://github.com/rcodehub/docker-template-manager/issues</Support>
+  <Project>https://github.com/rcodehub/docker-template-manager</Project>
   <Overview>
     Docker Template Manager v1.4.3 - Professional Docker template management system for Unraid with modern web interface.
     
@@ -53,8 +53,8 @@
   </Overview>
   <Category>Tools:Utilities</Category>
   <WebUI>http://[IP]:[PORT:8889]</WebUI>
-  <TemplateURL>https://raw.githubusercontent.com/Qballjos/docker-template-manager/main/unraid-template.xml</TemplateURL>
-  <Icon>https://raw.githubusercontent.com/Qballjos/docker-template-manager/master/static/png/logo.png</Icon>
+  <TemplateURL>https://raw.githubusercontent.com/rcodehub/docker-template-manager/main/unraid-template.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/rcodehub/docker-template-manager/main/static/png/logo.png</Icon>
   <ExtraParams/>
   <PostArgs/>
   <CPUset/>
@@ -67,7 +67,7 @@
   <Config Name="WebUI Port" Target="8889" Default="8889" Mode="tcp" Description="Web interface port" Type="Port" Display="always" Required="true" Mask="false">8889</Config>
   
   <!-- Path Configurations -->
-  <Config Name="Docker Socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="Docker socket (read-only)" Type="Path" Display="always" Required="true" Mask="false">/var/run/docker.sock</Config>
+  <Config Name="Docker Socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="Docker socket (needed to list/start/stop containers; note it grants full Docker control)" Type="Path" Display="always" Required="true" Mask="false">/var/run/docker.sock</Config>
   
   <Config Name="Templates Directory" Target="/templates" Default="/boot/config/plugins/dockerMan/templates-user" Mode="rw" Description="Unraid templates directory - Default is correct for most systems" Type="Path" Display="always" Required="true" Mask="false">/boot/config/plugins/dockerMan/templates-user</Config>
   

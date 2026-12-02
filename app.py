@@ -9,9 +9,10 @@ __version__ = "1.4.3"
 __version_info__ = (1, 4, 3)
 
 from flask import send_from_directory
-from flask import Flask, jsonify, request, send_file
+from flask import Flask, jsonify, request
 from flask_cors import CORS
 import docker
+import requests
 import os
 import json
 import shutil
@@ -22,6 +23,9 @@ import mimetypes
 from functools import wraps
 from werkzeug.security import safe_join
 import secrets
+import time
+import threading
+import xml.etree.ElementTree as ET
 
 # Configure MIME types for .jsx files
 mimetypes.add_type('application/javascript', '.jsx')
@@ -30,14 +34,62 @@ mimetypes.add_type('application/javascript', '.js')
 app = Flask(__name__)
 
 # Security: Configure CORS properly - restrict to specific origins
-ALLOWED_ORIGINS = os.getenv('ALLOWED_ORIGINS', 'http://localhost:8889,http://localhost:5173').split(',')
+ALLOWED_ORIGINS = [o.strip() for o in os.getenv('ALLOWED_ORIGINS', 'http://localhost:8889,http://localhost:5173').split(',') if o.strip()]
 CORS(app, origins=ALLOWED_ORIGINS, supports_credentials=True)
 
 # Security: API Key authentication
-API_KEY = os.getenv('API_KEY', secrets.token_urlsafe(32))
-if not os.getenv('API_KEY'):
-    print(f"WARNING: No API_KEY set. Generated temporary key: {API_KEY}")
-    print("Set API_KEY environment variable for production use!")
+# If API_KEY isn't provided, a key is generated once and persisted in CONFIG_DIR so it
+# survives container restarts (it was previously regenerated on every start).
+def _load_or_create_api_key():
+    env_key = os.getenv('API_KEY', '').strip()
+    if env_key:
+        return env_key
+    config_dir = os.getenv('CONFIG_DIR', '/config')
+    key_file = os.path.join(config_dir, 'api_key')
+    try:
+        with open(key_file, 'r', encoding='utf-8') as f:
+            saved = f.read().strip()
+            if saved:
+                return saved
+    except OSError:
+        pass
+    key = secrets.token_urlsafe(32)
+    try:
+        os.makedirs(config_dir, exist_ok=True)
+        fd = os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(key)
+        print(f"No API_KEY set. Generated a key and saved it to {key_file}")
+    except OSError as e:
+        print(f"WARNING: Could not persist generated API key ({e}); it will change on restart")
+    print(f"API key: {key}")
+    return key
+
+API_KEY = _load_or_create_api_key()
+
+# Security: throttle repeated failed authentication attempts (per client IP)
+_FAILED_AUTH = {}
+_FAILED_AUTH_LOCK = threading.Lock()
+MAX_FAILED_AUTH = 10
+FAILED_AUTH_WINDOW = 300  # seconds
+
+def _client_ip():
+    return request.remote_addr or 'unknown'
+
+def _auth_blocked(ip):
+    now = time.time()
+    with _FAILED_AUTH_LOCK:
+        attempts = [t for t in _FAILED_AUTH.get(ip, []) if now - t < FAILED_AUTH_WINDOW]
+        _FAILED_AUTH[ip] = attempts
+        return len(attempts) >= MAX_FAILED_AUTH
+
+def _record_failed_auth(ip):
+    with _FAILED_AUTH_LOCK:
+        _FAILED_AUTH.setdefault(ip, []).append(time.time())
+
+def _key_is_valid():
+    key = request.headers.get('X-API-Key', '')
+    return bool(key) and secrets.compare_digest(key.encode('utf-8'), API_KEY.encode('utf-8'))
 
 # Security: Configure security headers
 @app.after_request
@@ -53,9 +105,12 @@ def set_security_headers(response):
 def require_api_key(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        # Check API key in header or query parameter
-        key = request.headers.get('X-API-Key') or request.args.get('api_key')
-        if not key or key != API_KEY:
+        ip = _client_ip()
+        if _auth_blocked(ip):
+            return jsonify({'error': 'Too many failed attempts. Try again later.'}), 429
+        # Header only: keys in query strings end up in logs and browser history
+        if not _key_is_valid():
+            _record_failed_auth(ip)
             return jsonify({'error': 'Unauthorized - Invalid or missing API key'}), 401
         return f(*args, **kwargs)
     return decorated_function
@@ -75,6 +130,10 @@ def validate_filename(filename):
     if not filename.endswith('.xml'):
         return False
     return True
+
+def validate_container_name(name):
+    """Docker container names: [a-zA-Z0-9][a-zA-Z0-9_.-]*"""
+    return bool(name) and bool(re.match(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]*$', name)) and len(name) <= 128
 
 def validate_backup_name(backup_name):
     """Validate backup name to prevent path traversal"""
@@ -126,12 +185,30 @@ def ensure_directories():
 # Initialize directories
 ensure_directories()
 
-# Initialize Docker client
-try:
-    docker_client = docker.from_env()
-except Exception as e:
-    print(f"Warning: Could not connect to Docker: {e}")
-    docker_client = None
+# Initialize Docker client (lazy + retried, so a temporary failure isn't permanent)
+docker_client = None
+docker_error = None
+
+def get_docker_client():
+    """Return a working Docker client, (re)connecting if needed."""
+    global docker_client, docker_error
+    if docker_client is not None:
+        return docker_client
+    try:
+        client = docker.from_env()
+        client.ping()
+        docker_client = client
+        docker_error = None
+    except Exception as e:
+        docker_error = str(e)
+        print(f"Warning: Could not connect to Docker: {e}")
+    return docker_client
+
+get_docker_client()
+
+
+class DockerUnavailable(Exception):
+    """Docker could not be reached"""
 
 
 class TemplateManager:
@@ -152,6 +229,7 @@ class TemplateManager:
                 templates.append({
                     'filename': filename,
                     'name': template_name,
+                    'xml_name': TemplateManager.read_xml_name(filepath),
                     'path': filepath,
                     'size': os.path.getsize(filepath),
                     'modified': datetime.fromtimestamp(os.path.getmtime(filepath)).isoformat(),
@@ -160,29 +238,40 @@ class TemplateManager:
         return sorted(templates, key=lambda x: x['name'].lower())
     
     @staticmethod
-    def find_matching_container(template_name, containers):
-        """Find container matching template using multiple strategies"""
-        # Strategy 1: Exact match
-        for container in containers:
-            if container['name'] == template_name:
-                return container
-        
-        # Strategy 2: Remove common prefixes
-        stripped_name = re.sub(r'^(my-|wp-)', '', template_name)
-        for container in containers:
-            if container['name'] == stripped_name:
-                return container
-        
-        # Strategy 3: Case-insensitive match
-        template_lower = template_name.lower()
-        stripped_lower = stripped_name.lower()
-        for container in containers:
-            container_lower = container['name'].lower()
-            if container_lower == template_lower or container_lower == stripped_lower:
-                return container
-        
+    def read_xml_name(filepath):
+        """Read the <Name> tag from a template (Unraid links templates to containers by it)"""
+        try:
+            if os.path.getsize(filepath) > 1024 * 1024:
+                return None
+            root = ET.parse(filepath).getroot()
+            name_el = root.find('Name')
+            if name_el is not None and name_el.text and name_el.text.strip():
+                return name_el.text.strip()
+        except Exception:
+            pass
         return None
-    
+
+    @staticmethod
+    def template_matches(template, container):
+        """True if the container belongs to the template.
+
+        Matching is additive (any strategy matches): the filename, the filename without
+        Unraid's my-/wp- prefix, or the <Name> tag inside the XML, all case-insensitive.
+        """
+        name = template['name'].lower()
+        candidates = {name, re.sub(r'^(my-|wp-)', '', name)}
+        if template.get('xml_name'):
+            candidates.add(template['xml_name'].lower())
+        return container['name'].lower() in candidates
+
+    @staticmethod
+    def find_matching_container(template, containers):
+        """Find the container that uses this template (template is a template dict)"""
+        for container in containers:
+            if TemplateManager.template_matches(template, container):
+                return container
+        return None
+
     @staticmethod
     def get_template_content(filename):
         """Read template XML content with security validation"""
@@ -207,39 +296,63 @@ class ContainerManager:
     """Manages Docker container operations"""
     
     @staticmethod
-    def get_all_containers():
-        """Get all containers (running and stopped)"""
-        if not docker_client:
+    def get_all_containers(strict=False):
+        """Get all containers (running and stopped).
+
+        strict=True raises DockerUnavailable instead of returning an empty list when Docker
+        can't be reached, so destructive features never mistake "no Docker" for "no containers".
+        """
+        if not get_docker_client():
+            if strict:
+                raise DockerUnavailable(docker_error or 'Docker not available')
             return []
-        
+
         containers = []
         try:
-            for container in docker_client.containers.list(all=True):
+            for container in get_docker_client().containers.list(all=True):
+                try:
+                    image = container.image.tags[0] if container.image.tags else container.image.id[:12]
+                except Exception:
+                    image = container.attrs.get('Config', {}).get('Image', 'unknown')
                 containers.append({
                     'id': container.id[:12],
                     'name': container.name,
-                    'image': container.image.tags[0] if container.image.tags else container.image.id[:12],
+                    'image': image,
                     'status': container.status,
                     'state': container.attrs['State']['Status'],
                     'created': container.attrs['Created'],
                 })
         except Exception as e:
             print(f"Error getting containers: {e}")
-        
+            if strict:
+                raise DockerUnavailable(str(e))
+
         return sorted(containers, key=lambda x: x['name'].lower())
-    
+
     @staticmethod
     def get_container_inspect(container_name):
         """Get detailed container information"""
-        if not docker_client:
+        if not get_docker_client():
             return None
         
         try:
-            container = docker_client.containers.get(container_name)
+            container = get_docker_client().containers.get(container_name)
             return container.attrs
         except Exception as e:
             print(f"Error inspecting container {container_name}: {e}")
             return None
+
+
+def redact_inspect(data):
+    """Hide environment variable values (often passwords/API keys) in API responses"""
+    try:
+        data = json.loads(json.dumps(data))
+        env = data.get('Config', {}).get('Env')
+        if isinstance(env, list):
+            data['Config']['Env'] = [e.split('=', 1)[0] + '=***' for e in env]
+    except Exception:
+        pass
+    return data
 
 
 class BackupManager:
@@ -252,7 +365,9 @@ class BackupManager:
             backup_name = f"backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
         
         backup_path = os.path.join(BACKUP_DIR, backup_name)
-        os.makedirs(backup_path, exist_ok=True)
+        if os.path.exists(backup_path):
+            raise FileExistsError(f'Backup {backup_name} already exists')
+        os.makedirs(backup_path)
         
         # Backup templates
         templates_backup = os.path.join(backup_path, 'templates')
@@ -268,7 +383,9 @@ class BackupManager:
             inspect_data = ContainerManager.get_container_inspect(container['name'])
             if inspect_data:
                 inspect_file = os.path.join(containers_backup, f"{container['name']}.json")
-                with open(inspect_file, 'w') as f:
+                # Inspect data contains environment variables (secrets): owner-only
+                fd = os.open(inspect_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, 'w') as f:
                     json.dump(inspect_data, f, indent=2)
         
         # Create mapping file
@@ -295,19 +412,20 @@ class BackupManager:
         """Create container to template mapping"""
         templates = TemplateManager.get_all_templates()
         mapping = []
-        
+
         for container in containers:
-            matched_template = TemplateManager.find_matching_container(
-                container['name'], 
-                [{'name': t['name']} for t in templates]
-            )
-            
+            matched_template = None
+            for template in templates:
+                if TemplateManager.template_matches(template, container):
+                    matched_template = template
+                    break
+
             mapping.append({
                 'container': container['name'],
                 'template': matched_template['name'] if matched_template else None,
                 'has_template': matched_template is not None
             })
-        
+
         return mapping
     
     @staticmethod
@@ -323,15 +441,15 @@ class BackupManager:
             if os.path.isdir(backup_path):
                 metadata_file = os.path.join(backup_path, 'metadata.json')
                 
-                if os.path.exists(metadata_file):
+                # Skip housekeeping folders (deleted-templates, auto-cleanup, edited-templates)
+                if not os.path.exists(metadata_file):
+                    continue
+                try:
                     with open(metadata_file, 'r') as f:
                         metadata = json.load(f)
-                else:
-                    metadata = {
-                        'created': datetime.fromtimestamp(os.path.getctime(backup_path)).isoformat(),
-                        'name': backup_name
-                    }
-                
+                except (OSError, ValueError):
+                    continue
+
                 # Calculate size
                 total_size = sum(
                     os.path.getsize(os.path.join(dirpath, filename))
@@ -351,15 +469,22 @@ class BackupManager:
 @app.route('/api/health', methods=['GET'])
 def health_check():
     """Health check endpoint - no authentication required"""
-    docker_status = 'connected' if docker_client else 'disconnected'
+    connected = get_docker_client() is not None
     template_dir_exists = os.path.exists(TEMPLATE_DIR)
-    
-    return jsonify({
-        'status': 'healthy',
-        'docker': docker_status,
+    healthy = connected and template_dir_exists
+
+    body = {
+        'status': 'healthy' if healthy else 'degraded',
+        'docker': 'connected' if connected else 'disconnected',
         'template_dir': template_dir_exists,
         'timestamp': datetime.now().isoformat()
-    })
+    }
+    # Details (error text, paths) only for authenticated callers
+    if _key_is_valid():
+        body['docker_error'] = None if connected else docker_error
+        body['template_dir_writable'] = os.access(TEMPLATE_DIR, os.W_OK)
+        body['backup_dir'] = BACKUP_DIR
+    return jsonify(body), (200 if healthy else 503)
 
 @app.route('/api/version', methods=['GET'])
 def get_version():
@@ -370,13 +495,18 @@ def get_version():
         'build_date': datetime.now().isoformat()
     })
 
+_UPDATE_CACHE = {}
+
 @app.route('/api/check-updates', methods=['GET'])
 def check_updates():
-    """Check for available updates"""
+    """Check for available updates (cached for an hour)"""
+    cached = _UPDATE_CACHE.get('value')
+    if cached and time.time() - _UPDATE_CACHE['time'] < 3600:
+        return jsonify(cached)
     try:
         # Get latest release from GitHub API
         response = requests.get(
-            'https://api.github.com/repos/qballjos/docker-template-manager/releases/latest',
+            'https://api.github.com/repos/rcodehub/docker-template-manager/releases/latest',
             timeout=10
         )
         
@@ -391,14 +521,16 @@ def check_updates():
             
             is_update_available = latest_parts > current_parts
             
-            return jsonify({
+            result = {
                 'current_version': current_version,
                 'latest_version': latest_version,
                 'update_available': is_update_available,
                 'release_url': latest_release['html_url'],
                 'release_notes': latest_release.get('body', ''),
                 'published_at': latest_release['published_at']
-            })
+            }
+            _UPDATE_CACHE.update(value=result, time=time.time())
+            return jsonify(result)
         else:
             return jsonify({
                 'error': 'Failed to check for updates',
@@ -407,7 +539,7 @@ def check_updates():
             
     except Exception as e:
         return jsonify({
-            'error': f'Error checking for updates: {str(e)}',
+            'error': 'Error checking for updates',
             'current_version': __version__
         }), 500
 
@@ -417,7 +549,10 @@ def check_updates():
 def get_stats():
     """Get dashboard statistics"""
     templates = TemplateManager.get_all_templates()
-    containers = ContainerManager.get_all_containers()
+    try:
+        containers = ContainerManager.get_all_containers(strict=True)
+    except DockerUnavailable:
+        return jsonify({'error': 'Docker is not reachable'}), 503
     backups = BackupManager.list_backups()
     
     # Count matched and unmatched templates
@@ -425,7 +560,7 @@ def get_stats():
     unmatched = 0
     
     for template in templates:
-        if TemplateManager.find_matching_container(template['name'], containers):
+        if TemplateManager.find_matching_container(template, containers):
             matched += 1
         else:
             unmatched += 1
@@ -450,7 +585,7 @@ def list_templates():
     # Add matching information
     for template in templates:
         matched_container = TemplateManager.find_matching_container(
-            template['name'], 
+            template,
             containers
         )
         template['matched'] = matched_container is not None
@@ -520,7 +655,7 @@ def delete_template(filename):
 @require_api_key
 def clone_template(filename):
     """Clone a template with a new name"""
-    data = request.json or {}
+    data = request.get_json(silent=True) or {}
     new_name = data.get('new_name', '').strip()
     
     # Security: Validate source filename
@@ -572,7 +707,7 @@ def clone_template(filename):
 @require_api_key
 def edit_template(filename):
     """Edit template content"""
-    data = request.json or {}
+    data = request.get_json(silent=True) or {}
     new_content = data.get('content', '').strip()
     
     # Security: Validate filename
@@ -581,6 +716,14 @@ def edit_template(filename):
     
     if not new_content:
         return jsonify({'error': 'Content is required'}), 400
+
+    # Reject malformed XML (a broken template breaks Unraid's Docker tab) and entity tricks
+    if len(new_content) > 1024 * 1024 or '<!DOCTYPE' in new_content or '<!ENTITY' in new_content:
+        return jsonify({'error': 'Invalid template content'}), 400
+    try:
+        ET.fromstring(new_content)
+    except ET.ParseError as e:
+        return jsonify({'error': f'Template is not valid XML: {e}'}), 400
     
     # Get file path
     filepath = safe_path_join(TEMPLATE_DIR, filename)
@@ -603,9 +746,11 @@ def edit_template(filename):
         if backup_file:
             shutil.copy2(filepath, backup_file)
         
-        # Write new content
-        with open(filepath, 'w', encoding='utf-8') as f:
+        # Write new content atomically (temp file, then replace)
+        tmp_path = filepath + '.tmp'
+        with open(tmp_path, 'w', encoding='utf-8') as f:
             f.write(new_content)
+        os.replace(tmp_path, filepath)
         
         return jsonify({
             'success': True,
@@ -621,7 +766,7 @@ def edit_template(filename):
 @require_api_key
 def rename_template(filename):
     """Rename a template"""
-    data = request.json or {}
+    data = request.get_json(silent=True) or {}
     new_name = data.get('new_name', '').strip()
     
     # Security: Validate source filename
@@ -674,14 +819,14 @@ def rename_template(filename):
 def start_container(container_name):
     """Start a container"""
     # Security: Validate container name
-    if not re.match(r'^[a-zA-Z0-9_-]+$', container_name):
+    if not validate_container_name(container_name):
         return jsonify({'error': 'Invalid container name'}), 400
     
-    if not docker_client:
+    if not get_docker_client():
         return jsonify({'error': 'Docker not available'}), 503
     
     try:
-        container = docker_client.containers.get(container_name)
+        container = get_docker_client().containers.get(container_name)
         container.start()
         
         return jsonify({
@@ -700,14 +845,14 @@ def start_container(container_name):
 def stop_container(container_name):
     """Stop a container"""
     # Security: Validate container name
-    if not re.match(r'^[a-zA-Z0-9_-]+$', container_name):
+    if not validate_container_name(container_name):
         return jsonify({'error': 'Invalid container name'}), 400
     
-    if not docker_client:
+    if not get_docker_client():
         return jsonify({'error': 'Docker not available'}), 503
     
     try:
-        container = docker_client.containers.get(container_name)
+        container = get_docker_client().containers.get(container_name)
         container.stop()
         
         return jsonify({
@@ -726,14 +871,14 @@ def stop_container(container_name):
 def restart_container(container_name):
     """Restart a container"""
     # Security: Validate container name
-    if not re.match(r'^[a-zA-Z0-9_-]+$', container_name):
+    if not validate_container_name(container_name):
         return jsonify({'error': 'Invalid container name'}), 400
     
-    if not docker_client:
+    if not get_docker_client():
         return jsonify({'error': 'Docker not available'}), 503
     
     try:
-        container = docker_client.containers.get(container_name)
+        container = get_docker_client().containers.get(container_name)
         container.restart()
         
         return jsonify({
@@ -751,26 +896,31 @@ def restart_container(container_name):
 @require_api_key
 def cleanup_templates():
     """Clean up unused templates"""
-    data = request.json or {}
-    dry_run = data.get('dry_run', True)
-    
+    data = request.get_json(silent=True) or {}
+    # Only an explicit JSON false performs deletions; anything else is a dry run
+    dry_run = data.get('dry_run') is not False
+
     templates = TemplateManager.get_all_templates()
-    containers = ContainerManager.get_all_containers()
-    
+    try:
+        # strict: never treat "Docker unreachable" as "no containers" (everything would look unused)
+        containers = ContainerManager.get_all_containers(strict=True)
+    except DockerUnavailable:
+        return jsonify({'error': 'Docker is not reachable; refusing to determine unused templates'}), 503
+
     unused = []
     for template in templates:
-        if not TemplateManager.find_matching_container(template['name'], containers):
+        if not TemplateManager.find_matching_container(template, containers):
             unused.append(template)
-    
+
     if not dry_run:
         deleted = []
+        backup_path = os.path.join(BACKUP_DIR, 'auto-cleanup',
+                                   datetime.now().strftime('%Y%m%d-%H%M%S'))
         for template in unused:
             try:
                 filepath = os.path.join(TEMPLATE_DIR, template['filename'])
                 
                 # Backup before delete
-                backup_path = os.path.join(BACKUP_DIR, 'auto-cleanup', 
-                                         datetime.now().strftime('%Y%m%d-%H%M%S'))
                 os.makedirs(backup_path, exist_ok=True)
                 shutil.copy2(filepath, os.path.join(backup_path, template['filename']))
                 
@@ -804,7 +954,7 @@ def list_containers():
     for container in containers:
         matched_template = None
         for template in templates:
-            if TemplateManager.find_matching_container(template['name'], [container]):
+            if TemplateManager.template_matches(template, container):
                 matched_template = template
                 break
         
@@ -819,14 +969,14 @@ def list_containers():
 def get_container(container_name):
     """Get specific container details"""
     # Security: Validate container name
-    if not re.match(r'^[a-zA-Z0-9_-]+$', container_name):
+    if not validate_container_name(container_name):
         return jsonify({'error': 'Invalid container name'}), 400
     
     inspect_data = ContainerManager.get_container_inspect(container_name)
     if inspect_data is None:
         return jsonify({'error': 'Container not found'}), 404
     
-    return jsonify(inspect_data)
+    return jsonify(redact_inspect(inspect_data))
 
 
 @app.route('/api/backups', methods=['GET'])
@@ -841,7 +991,7 @@ def list_backups():
 @require_api_key
 def create_backup():
     """Create a new backup"""
-    data = request.json or {}
+    data = request.get_json(silent=True) or {}
     backup_name = data.get('name')
     
     # Security: Validate backup name if provided
@@ -855,6 +1005,8 @@ def create_backup():
             'backup_name': backup_name,
             'message': f'Backup created: {backup_name}'
         })
+    except FileExistsError:
+        return jsonify({'error': 'A backup with that name already exists'}), 409
     except Exception as e:
         # Security: Don't expose detailed error messages
         print(f"Error creating backup: {e}")
@@ -910,6 +1062,12 @@ def restore_backup(backup_name):
         template_files = [f for f in os.listdir(templates_backup_path) 
                          if f.endswith('.xml') and validate_filename(f)]
         
+        # Safety net: snapshot the current templates before overwriting them
+        pre_restore = os.path.join(BACKUP_DIR, 'pre-restore',
+                                   datetime.now().strftime('%Y%m%d-%H%M%S'))
+        if os.path.exists(TEMPLATE_DIR):
+            shutil.copytree(TEMPLATE_DIR, pre_restore, dirs_exist_ok=True)
+
         # Copy templates back to templates directory
         restored_count = 0
         for template_file in template_files:
@@ -960,5 +1118,6 @@ if __name__ == '__main__':
     if debug_mode:
         print("WARNING: Running in DEBUG mode. Disable in production!")
     
-    app.run(host='0.0.0.0', port=8889, debug=debug_mode)
+    # The Werkzeug debugger allows code execution: only ever bind it to localhost
+    app.run(host='127.0.0.1' if debug_mode else '0.0.0.0', port=8889, debug=debug_mode)
     
