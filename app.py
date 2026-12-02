@@ -111,7 +111,11 @@ def _key_is_valid():
 _LAN_SUFFIXES = ('.local', '.lan', '.home', '.home.arpa', '.internal', '.localdomain', '.localhost')
 _EXTRA_HOSTS = {h.strip().lower() for h in os.getenv('ALLOWED_HOSTS', '').split(',') if h.strip()}
 for _origin in ALLOWED_ORIGINS:
-    _h = urlsplit(_origin).hostname
+    try:
+        _h = urlsplit(_origin).hostname
+    except ValueError:  # malformed value such as an unreplaced "[IP]" placeholder: ignore it
+        print(f"Warning: ignoring invalid ALLOWED_ORIGINS entry: {_origin!r}")
+        continue
     if _h:
         _EXTRA_HOSTS.add(_h.lower())
 

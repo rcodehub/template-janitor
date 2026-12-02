@@ -216,3 +216,15 @@ def test_disable_auth_blocks_cross_site_state_changes(noauth_client):
 
 def test_enabled_auth_still_rejects_without_key(client):
     assert client.get("/api/stats").status_code == 401
+
+
+def test_malformed_allowed_origins_does_not_crash_startup(tmp_path, monkeypatch):
+    # Regression: an unreplaced Unraid placeholder like http://[IP]:8889 crashed the import
+    import importlib, sys
+    monkeypatch.setenv("ALLOWED_ORIGINS", "http://[IP]:8889,http://tower:8889")
+    monkeypatch.setenv("TEMPLATE_DIR", str(tmp_path)); monkeypatch.setenv("BACKUP_DIR", str(tmp_path))
+    monkeypatch.setenv("CONFIG_DIR", str(tmp_path)); monkeypatch.setenv("API_KEY", "k")
+    sys.modules.pop("app", None)
+    import app
+    assert "tower" in app._EXTRA_HOSTS
+    sys.modules.pop("app", None)
