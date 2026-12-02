@@ -16,7 +16,8 @@ RUN pip install -r requirements.txt
 COPY app.py .
 COPY static/ ./static/
 COPY docker-entrypoint.sh /app/
-RUN chmod +x /app/docker-entrypoint.sh && mkdir -p /templates /backups /config
+# sed: strip any Windows line endings so the script always runs
+RUN sed -i 's/\r$//' /app/docker-entrypoint.sh && chmod +x /app/docker-entrypoint.sh && mkdir -p /templates /backups /config
 
 # NOTE: Runs as root on purpose. On Unraid, /var/run/docker.sock is root-owned and the
 # templates (/boot/config/...) and appdata folders need root/nobody write access. A
