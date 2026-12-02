@@ -1,5 +1,5 @@
 # Use specific version for security
-FROM python:3.14.0-slim-bookworm
+FROM python:3.12-slim-bookworm
 
 # Security: Create non-root user
 RUN groupadd -r appuser && useradd -r -g appuser appuser
@@ -15,8 +15,8 @@ ENV PYTHONUNBUFFERED=1 \
 RUN apt-get update && \
     apt-get upgrade -y && \
     apt-get install -y --no-install-recommends \
-        curl=7.88.1-10+deb12u14 \
-        ca-certificates=20230311+deb12u1 && \
+        curl \
+        ca-certificates && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
@@ -41,16 +41,16 @@ RUN chmod +x /app/docker-entrypoint.sh && \
     mkdir -p /templates /backups /config && \
     chown -R appuser:appuser /app /templates /backups /config
 
-# Security: Switch to non-root user
-USER appuser
+# NOTE: Runs as root on purpose. On Unraid, /var/run/docker.sock is root-owned and
+# the templates (/boot/config/...) and appdata folders need root/nobody write access.
+# A non-root user caused "PermissionError(13, 'Permission denied')" on the socket.
 
 # Expose port
 EXPOSE 8889
 
 # Health check with security considerations
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-  CMD python -c "import requests; requests.get('http://localhost:8889/api/health', timeout=5)"
+  CMD python -c "import requests; requests.get('http://localhost:8889/api/health', timeout=5).raise_for_status()"
 
-# Security: Run as non-root user
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
-CMD ["python", "app.py"]
+CMD ["gunicorn", "-b", "0.0.0.0:8889", "-w", "1", "--threads", "4", "--timeout", "60", "app:app"]
