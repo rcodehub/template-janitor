@@ -20,6 +20,7 @@ function App() {
   const [backupSortOrder, setBackupSortOrder] = React.useState('desc');
   const [apiKey, setApiKey] = React.useState(localStorage.getItem('apiKey') || '');
   const [showApiKeyPrompt, setShowApiKeyPrompt] = React.useState(!localStorage.getItem('apiKey'));
+  const [authRequired, setAuthRequired] = React.useState(true);
   const [searchTerm, setSearchTerm] = React.useState('');
   const [filterStatus, setFilterStatus] = React.useState('all'); // all, matched, unmatched
   const [sortBy, setSortBy] = React.useState('name'); // name, size, date
@@ -92,14 +93,27 @@ function App() {
     }
   };
 
+  // Ask the server whether a login is needed (it can be disabled with DISABLE_AUTH=true)
   React.useEffect(() => {
-    if (apiKey && !showApiKeyPrompt) {
+    fetch(`${API_URL}/api/auth-status`)
+      .then(r => r.json())
+      .then(data => {
+        if (data && data.auth_required === false) {
+          setAuthRequired(false);
+          setShowApiKeyPrompt(false);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  React.useEffect(() => {
+    if ((apiKey || !authRequired) && !showApiKeyPrompt) {
       fetchStats();
       fetchTemplates();
       fetchContainers();
       fetchBackups();
     }
-  }, [apiKey, showApiKeyPrompt]);
+  }, [apiKey, showApiKeyPrompt, authRequired]);
 
   // Fetch version on mount
   React.useEffect(() => {
@@ -1319,7 +1333,7 @@ function App() {
             React.createElement('div', { className: 'theme-switch-thumb' })
           )
         ),
-        React.createElement('button', {
+        authRequired && React.createElement('button', {
           onClick: handleLogout,
           style: { 
             width: '100%', 

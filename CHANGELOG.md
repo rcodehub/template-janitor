@@ -8,6 +8,7 @@ First release of the maintained fork ([rcodehub/docker-template-manager](https:/
 - **Modern UI:** new colour palette with WCAG-AA contrast in both dark and light themes. Fixed unreadable elements: the nearly invisible sidebar logo, the "Unused" badges (grey on pink at 50% opacity), orange-on-orange buttons with white text, and native checkboxes. Cleaner cards, tables, inputs, modals and focus rings.
 - **New logo:** larger, original "forked + updated" icon (a fork with an update arrow), shipped as SVG for the UI and PNG for the Unraid template, favicon and home-screen icon.
 - **Update check:** reads this fork's GitHub releases (falls back to `v*` tags; override with `UPDATE_REPO`) and now says "up to date", "no releases yet" or "could not reach GitHub" instead of staying silent.
+- **Optional login opt-out:** `DISABLE_AUTH=true` removes the API-key login for trusted networks (the UI detects it via `/api/auth-status` and goes straight to the dashboard). Host and Origin checks block DNS-rebinding and cross-site requests; `ALLOWED_HOSTS` adds extra hostnames. Authentication stays **on** by default.
 - **Backups open to everyone by default:** the backups folder and every backup, deleted-template copy and pre-restore snapshot are readable and writable by all users. Disable with `BACKUP_WORLD_ACCESS=false`; `UMASK` (default `000`) controls files created by the app.
 
 ### 🐛 Fixes

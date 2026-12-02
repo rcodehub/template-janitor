@@ -20,6 +20,14 @@
 - Or set your own: `openssl rand -base64 32`
 - Lost it? Read the file above, or delete it (and clear `API_KEY`) and restart to generate a new one.
 
+## Running without a login (opt-out)
+
+If you'd rather not type a key on a trusted home network, set `DISABLE_AUTH=true` (Unraid template → *Disable login*). The app then asks for nothing, but still:
+- rejects requests whose `Host` is not a LAN address (private IP, `localhost`, single-word names like `tower`, `*.local`/`*.lan`) unless listed in `ALLOWED_HOSTS` - this blocks DNS-rebinding attacks;
+- rejects state-changing requests that come from another website (`Origin` / `Sec-Fetch-Site` checks), so a page you visit cannot stop containers or delete templates through your browser.
+
+What it does **not** do: stop other devices on your network. Everyone who can reach port 8889 gets full control of Docker and your templates. Don't use it on shared or untrusted networks, and never expose the port to the internet.
+
 ## Best practices
 
 1. Never share your API key

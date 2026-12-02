@@ -19,6 +19,8 @@ services:
       - /mnt/user/appdata/docker-template-manager/config:/config:rw
     environment:
       - API_KEY=${API_KEY:-}
+      - DISABLE_AUTH=${DISABLE_AUTH:-false}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8889}
       - TZ=${TZ:-America/New_York}
       - TEMPLATE_DIR=/templates

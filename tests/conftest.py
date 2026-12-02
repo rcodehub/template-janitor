@@ -19,6 +19,11 @@ class FakeContainer:
                       "Config": {"Env": ["SECRET=hunter2"], "Image": name + ":latest"}}
         self.image = type("Img", (), {"tags": [name + ":latest"], "id": "abc"})()
 
+    def start(self):
+        pass
+
+    stop = restart = start
+
 
 class FakeDocker:
     def __init__(self, names):
@@ -69,3 +74,24 @@ def client(env):
 
 
 H = {"X-API-Key": KEY}
+
+
+@pytest.fixture()
+def noauth_client(tmp_path, monkeypatch):
+    """App started with DISABLE_AUTH=true and a fake Docker."""
+    tpl, bak, cfg = tmp_path / "tpl", tmp_path / "bak", tmp_path / "cfg"
+    for d in (tpl, bak, cfg):
+        d.mkdir()
+    (tpl / "my-plex.xml").write_text('<Container><Name>plex</Name></Container>')
+    monkeypatch.setenv("TEMPLATE_DIR", str(tpl))
+    monkeypatch.setenv("BACKUP_DIR", str(bak))
+    monkeypatch.setenv("CONFIG_DIR", str(cfg))
+    monkeypatch.setenv("DISABLE_AUTH", "true")
+    monkeypatch.delenv("API_KEY", raising=False)
+    monkeypatch.delenv("ALLOWED_HOSTS", raising=False)
+    sys.modules.pop("app", None)
+    import app
+    importlib.reload(app)
+    app.docker_client = FakeDocker(["plex"])
+    yield app.app.test_client(), app, cfg
+    sys.modules.pop("app", None)

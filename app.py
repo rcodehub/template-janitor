@@ -21,7 +21,9 @@ from pathlib import Path
 import re
 import mimetypes
 from functools import wraps
+from urllib.parse import urlsplit
 from werkzeug.security import safe_join
+import ipaddress
 import secrets
 import time
 import threading
@@ -66,7 +68,17 @@ def _load_or_create_api_key():
     print(f"API key: {key}")
     return key
 
-API_KEY = _load_or_create_api_key()
+# Optional opt-out of the login: DISABLE_AUTH=true. Only for a trusted LAN. Instead of the API key,
+# requests are protected by Host and Origin checks (see _trusted_browser_request) so a website you
+# visit cannot drive the app through your browser.
+AUTH_DISABLED = os.getenv('DISABLE_AUTH', '').strip().lower() in ('1', 'true', 'yes', 'on')
+
+if AUTH_DISABLED:
+    API_KEY = ''
+    print("WARNING: DISABLE_AUTH is on - no login is required. Anyone who can reach this port can "
+          "manage your Docker containers and templates. Use only on a trusted network.")
+else:
+    API_KEY = _load_or_create_api_key()
 
 # Security: throttle repeated failed authentication attempts (per client IP)
 _FAILED_AUTH = {}
@@ -90,7 +102,55 @@ def _record_failed_auth(ip):
 
 def _key_is_valid():
     key = request.headers.get('X-API-Key', '')
-    return bool(key) and secrets.compare_digest(key.encode('utf-8'), API_KEY.encode('utf-8'))
+    return bool(API_KEY) and bool(key) and secrets.compare_digest(key.encode('utf-8'), API_KEY.encode('utf-8'))
+
+
+# ---- Browser-request protection used when DISABLE_AUTH is on --------------------------------
+# Hostnames that are only reachable on a LAN. Anything else (public DNS names) must be listed in
+# ALLOWED_HOSTS or ALLOWED_ORIGINS, which blocks DNS-rebinding attacks from attacker-owned domains.
+_LAN_SUFFIXES = ('.local', '.lan', '.home', '.home.arpa', '.internal', '.localdomain', '.localhost')
+_EXTRA_HOSTS = {h.strip().lower() for h in os.getenv('ALLOWED_HOSTS', '').split(',') if h.strip()}
+for _origin in ALLOWED_ORIGINS:
+    _h = urlsplit(_origin).hostname
+    if _h:
+        _EXTRA_HOSTS.add(_h.lower())
+
+
+def _host_is_allowed():
+    host = urlsplit('//' + (request.host or '')).hostname
+    if not host:
+        return False
+    host = host.lower()
+    if host in _EXTRA_HOSTS or host == 'localhost':
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return ip.is_private or ip.is_loopback or ip.is_link_local
+    except ValueError:
+        pass
+    return '.' not in host or host.endswith(_LAN_SUFFIXES)
+
+
+def _trusted_browser_request():
+    """(ok, reason). Rejects foreign Host headers and cross-site state-changing requests."""
+    if not _host_is_allowed():
+        return False, 'Host not allowed. Add it to ALLOWED_HOSTS to use this address.'
+    if request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+        origin = request.headers.get('Origin')
+        if origin:
+            same_origin = urlsplit(origin).netloc.lower() == (request.host or '').lower()
+            if not same_origin and origin not in ALLOWED_ORIGINS:
+                return False, 'Cross-site request blocked'
+        elif request.headers.get('Sec-Fetch-Site', 'same-origin') not in ('same-origin', 'none'):
+            return False, 'Cross-site request blocked'
+    return True, ''
+
+
+def _request_authorized():
+    """True if the caller may see privileged details / use protected endpoints."""
+    if AUTH_DISABLED:
+        return _trusted_browser_request()[0]
+    return _key_is_valid()
 
 # Security: Configure security headers
 @app.after_request
@@ -107,6 +167,11 @@ def set_security_headers(response):
 def require_api_key(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
+        if AUTH_DISABLED:
+            ok, reason = _trusted_browser_request()
+            if not ok:
+                return jsonify({'error': reason}), 403
+            return f(*args, **kwargs)
         ip = _client_ip()
         if _auth_blocked(ip):
             return jsonify({'error': 'Too many failed attempts. Try again later.'}), 429
@@ -504,11 +569,17 @@ def health_check():
         'timestamp': datetime.now().isoformat()
     }
     # Details (error text, paths) only for authenticated callers
-    if _key_is_valid():
+    if _request_authorized():
         body['docker_error'] = None if connected else docker_error
         body['template_dir_writable'] = os.access(TEMPLATE_DIR, os.W_OK)
         body['backup_dir'] = BACKUP_DIR
     return jsonify(body), (200 if healthy else 503)
+
+@app.route('/api/auth-status', methods=['GET'])
+def auth_status():
+    """Tells the UI whether it has to ask for the API key (public)"""
+    return jsonify({'auth_required': not AUTH_DISABLED})
+
 
 @app.route('/api/version', methods=['GET'])
 def get_version():

@@ -365,6 +365,8 @@ Your API key is required for security. You have two options:
 | `API_KEY` | Auto-generated | Authentication key (required) |
 | `ALLOWED_ORIGINS` | Auto-set | CORS security |
 | `TZ` | America/New_York | Your timezone |
+| `DISABLE_AUTH` | false | `true` = no login (trusted LAN only, see [SECURITY.md](SECURITY.md)) |
+| `ALLOWED_HOSTS` | - | Extra hostnames allowed when `DISABLE_AUTH` is on |
 | `BACKUP_WORLD_ACCESS` | true | Backups readable/writable by everyone. Set `false` to keep source permissions |
 | `UMASK` | 000 | Permissions of files the app creates |
 | `UPDATE_REPO` | rcodehub/docker-template-manager | GitHub repo the update check reads |

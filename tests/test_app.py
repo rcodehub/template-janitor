@@ -172,3 +172,47 @@ def test_world_access_can_be_disabled(env, monkeypatch):
     os.chmod(f, 0o600)
     app.relax_permissions(str(bak))
     assert os.stat(f).st_mode & 0o777 == 0o600
+
+
+# ---------------------------------------------------------------- DISABLE_AUTH opt-out
+def test_auth_status_reports_login_required_by_default(client):
+    assert client.get("/api/auth-status").json == {"auth_required": True}
+
+
+def test_disable_auth_skips_login_and_creates_no_key(noauth_client):
+    c, app, cfg = noauth_client
+    assert c.get("/api/auth-status").json == {"auth_required": False}
+    assert c.get("/api/stats").status_code == 200            # no X-API-Key needed
+    assert c.get("/api/templates").status_code == 200
+    assert not (cfg / "api_key").exists()
+
+
+def test_disable_auth_blocks_dns_rebinding_hosts(noauth_client):
+    c, app, _ = noauth_client
+    for host in ("tower:8889", "192.168.1.50:8889", "localhost:8889", "tower.local:8889", "[::1]:8889"):
+        assert c.get("/api/stats", headers={"Host": host}).status_code == 200, host
+    for host in ("evil.example.com", "8.8.8.8:8889", "attacker.io:8889"):
+        assert c.get("/api/stats", headers={"Host": host}).status_code == 403, host
+
+
+def test_disable_auth_allowed_hosts_env(noauth_client, monkeypatch):
+    c, app, _ = noauth_client
+    app._EXTRA_HOSTS.add("unraid.example.com")
+    assert c.get("/api/stats", headers={"Host": "unraid.example.com"}).status_code == 200
+
+
+def test_disable_auth_blocks_cross_site_state_changes(noauth_client):
+    c, app, _ = noauth_client
+    host = {"Host": "192.168.1.50:8889"}
+    url = "/api/containers/plex/stop"
+    # a website the user visits tries to stop a container through their browser
+    assert c.post(url, headers={**host, "Origin": "http://evil.example"}).status_code == 403
+    assert c.post(url, headers={**host, "Sec-Fetch-Site": "cross-site"}).status_code == 403
+    # the app's own UI (same origin) and plain API clients (no browser headers) still work
+    assert c.post(url, headers={**host, "Origin": "http://192.168.1.50:8889"}).status_code == 200
+    assert c.post(url, headers={**host, "Sec-Fetch-Site": "same-origin"}).status_code == 200
+    assert c.post(url, headers=host).status_code == 200
+
+
+def test_enabled_auth_still_rejects_without_key(client):
+    assert client.get("/api/stats").status_code == 401
