@@ -50,6 +50,7 @@ def _load_or_create_api_key():
         with open(key_file, 'r', encoding='utf-8') as f:
             saved = f.read().strip()
             if saved:
+                print(f"No API_KEY set. Using the saved key from {key_file}")
                 return saved
     except OSError:
         pass
