@@ -15,8 +15,8 @@ This guide will help you set up a development environment for Template Janitor a
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/rcodehub/docker-template-manager.git
-   cd docker-template-manager
+   git clone https://github.com/rcodehub/template-janitor.git
+   cd template-janitor
    ```
 
 2. **Start development environment:**
@@ -31,7 +31,7 @@ This guide will help you set up a development environment for Template Janitor a
 
 3. **Access the application:**
    - Open http://localhost:8889
-   - API Key: `docker-template-manager-2024-secure-key-12345` (default)
+   - API Key: `template-janitor-2024-secure-key-12345` (default)
 
 ## 🎨 Latest UI/UX Improvements (v1.4.3)
 
@@ -52,7 +52,7 @@ This guide will help you set up a development environment for Template Janitor a
 ## 📁 Project Structure
 
 ```
-docker-template-manager/
+template-janitor/
 ├── .github/                    # GitHub workflows and templates
 │   ├── workflows/             # ci.yml (tests, build, scan) and publish.yml (image + releases)
 │   ├── ISSUE_TEMPLATE/        # Issue templates
@@ -113,7 +113,7 @@ Create a `.env` file with the following variables:
 
 ```env
 # API Security
-API_KEY=docker-template-manager-2024-secure-key-12345
+API_KEY=template-janitor-2024-secure-key-12345
 
 # CORS Settings
 ALLOWED_ORIGINS=http://localhost:8889,http://localhost:5173
@@ -216,8 +216,8 @@ POST /api/backups         # Create backup
 python -m pytest tests/ -v
 
 # Docker tests
-docker build -t docker-template-manager:test .
-docker run --rm -p 8889:8889 docker-template-manager:test
+docker build -t template-janitor:test .
+docker run --rm -p 8889:8889 template-janitor:test
 ```
 
 ### Manual Testing Checklist
@@ -284,13 +284,13 @@ docker compose -f docker-compose.local.yml logs -f
 docker compose -f docker-compose.local.yml down
 
 # Access container shell for debugging
-docker exec -it docker-template-manager-local /bin/bash
+docker exec -it template-janitor-local /bin/bash
 
 # Check container status
-docker ps | grep docker-template-manager-local
+docker ps | grep template-janitor-local
 
 # View container logs
-docker logs docker-template-manager-local
+docker logs template-janitor-local
 ```
 
 ### API Testing
@@ -309,16 +309,16 @@ curl -H "X-API-Key: your-api-key" http://localhost:8889/api/templates
 
 ```bash
 # Copy test files to container
-docker cp local-file.txt docker-template-manager-local:/app/templates/
+docker cp local-file.txt template-janitor-local:/app/templates/
 
 # Copy files from container
-docker cp docker-template-manager-local:/app/templates/test-template.xml ./local-test.xml
+docker cp template-janitor-local:/app/templates/test-template.xml ./local-test.xml
 
 # Check container file system
-docker exec docker-template-manager-local find /app -name "*.xml"
+docker exec template-janitor-local find /app -name "*.xml"
 
 # Check file permissions
-docker exec docker-template-manager-local ls -la /app/templates/
+docker exec template-janitor-local ls -la /app/templates/
 ```
 
 ### Troubleshooting Local Development
@@ -340,28 +340,28 @@ docker compose -f docker-compose.local.yml up -d
 **Template Not Showing**
 ```bash
 # Check template permissions
-docker exec docker-template-manager-local ls -la /app/templates/
+docker exec template-janitor-local ls -la /app/templates/
 
 # Fix permissions if needed
-docker exec -u root docker-template-manager-local chown appuser:appuser /app/templates/test-template.xml
+docker exec -u root template-janitor-local chown appuser:appuser /app/templates/test-template.xml
 ```
 
 **API Key Issues**
 ```bash
 # Check if API key is set
-docker exec docker-template-manager-local env | grep API_KEY
+docker exec template-janitor-local env | grep API_KEY
 
 # View application logs for API key
-docker logs docker-template-manager-local | grep -i "api key"
+docker logs template-janitor-local | grep -i "api key"
 ```
 
 **File Permission Issues**
 ```bash
 # Check container user
-docker exec docker-template-manager-local whoami
+docker exec template-janitor-local whoami
 
 # Fix ownership
-docker exec -u root docker-template-manager-local chown -R appuser:appuser /app/templates/
+docker exec -u root template-janitor-local chown -R appuser:appuser /app/templates/
 ```
 
 ## 🚀 Building and Deployment
@@ -370,10 +370,10 @@ docker exec -u root docker-template-manager-local chown -R appuser:appuser /app/
 
 ```bash
 # Build Docker image
-docker build -t docker-template-manager:latest .
+docker build -t template-janitor:latest .
 
 # Run locally
-docker run -p 8889:8889 docker-template-manager:latest
+docker run -p 8889:8889 template-janitor:latest
 ```
 
 ### Production Deployment
@@ -384,13 +384,13 @@ docker-compose up -d
 
 # Using Docker Run
 docker run -d \
-  --name docker-template-manager \
+  --name template-janitor \
   -p 8889:8889 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /path/to/templates:/templates:rw \
   -v /path/to/backups:/backups:rw \
   -e API_KEY=your-secure-api-key \
-  rcodehub/docker-template-manager:latest
+  rcodehub/template-janitor:latest
 ```
 
 ## 📝 Code Standards
@@ -503,7 +503,7 @@ git commit -m "feat!: redesign template editor interface"
 
 ```bash
 # Check Docker logs
-docker logs docker-template-manager
+docker logs template-janitor
 
 # Check file permissions
 ls -la /path/to/templates
@@ -517,7 +517,7 @@ curl -H "X-API-Key: your-key" http://localhost:8889/api/health
 - **API Documentation**: [docs/api.md](docs/api.md)
 - **Contributing Guide**: [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Code of Conduct**: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
-- **GitHub Repository**: https://github.com/rcodehub/docker-template-manager
+- **GitHub Repository**: https://github.com/rcodehub/template-janitor
 
 ## 🤔 Getting Help
 

@@ -120,7 +120,7 @@ def test_update_check_uses_this_repo_and_reports_newer_release(env, monkeypatch)
     monkeypatch.setattr(app.requests, "get", fake_get)
     app._UPDATE_CACHE.clear()
     r = app.app.test_client().get("/api/check-updates").json
-    assert "rcodehub/docker-template-manager" in seen[0]
+    assert "rcodehub/template-janitor" in seen[0]
     assert r["update_available"] is True and r["latest_version"] == "9.0.0"
 
 

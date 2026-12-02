@@ -22,10 +22,10 @@ A small web UI for Unraid that finds **unused Docker templates** (`my-*.xml` fil
 ### Unraid (recommended)
 
 1. **Docker** tab → **Add Container** → in the *Template* field paste
-   `https://raw.githubusercontent.com/rcodehub/docker-template-manager/main/unraid-template.xml`
+   `https://raw.githubusercontent.com/rcodehub/template-janitor/main/unraid-template.xml`
    (or copy `unraid-template.xml` to `/boot/config/plugins/dockerMan/templates-user/my-TemplateJanitor.xml`).
 2. Leave the default paths, leave **API Key** empty (or type a password) → **Apply**.
-3. Click **WebUI** and log in. If you left the key empty, it's printed in the container log (Docker tab → container icon → **Logs**) and saved to `appdata/docker-template-manager/config/api_key`.
+3. Click **WebUI** and log in. If you left the key empty, it's printed in the container log (Docker tab → container icon → **Logs**) and saved to `appdata/template-janitor/config/api_key`.
 
 ### Docker Compose
 
@@ -33,16 +33,16 @@ Use `docker-compose.ghcr.yml` from this repo, or:
 
 ```yaml
 services:
-  docker-template-manager:
-    image: ghcr.io/rcodehub/docker-template-manager:latest
-    container_name: docker-template-manager
+  template-janitor:
+    image: ghcr.io/rcodehub/template-janitor:latest
+    container_name: template-janitor
     ports:
       - "8889:8889"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /boot/config/plugins/dockerMan/templates-user:/templates
-      - /mnt/user/appdata/docker-template-manager/backups:/backups
-      - /mnt/user/appdata/docker-template-manager/config:/config
+      - /mnt/user/appdata/template-janitor/backups:/backups
+      - /mnt/user/appdata/template-janitor/config:/config
     environment:
       - TZ=America/New_York
       # - API_KEY=your-password   # leave unset to auto-generate (see container log)
@@ -52,13 +52,13 @@ services:
 ### Docker run
 
 ```bash
-docker run -d --name docker-template-manager -p 8889:8889 \
+docker run -d --name template-janitor -p 8889:8889 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /boot/config/plugins/dockerMan/templates-user:/templates \
-  -v /mnt/user/appdata/docker-template-manager/backups:/backups \
-  -v /mnt/user/appdata/docker-template-manager/config:/config \
+  -v /mnt/user/appdata/template-janitor/backups:/backups \
+  -v /mnt/user/appdata/template-janitor/config:/config \
   -e TZ=America/New_York --restart unless-stopped \
-  ghcr.io/rcodehub/docker-template-manager:latest
+  ghcr.io/rcodehub/template-janitor:latest
 ```
 
 Local development: see [DEVELOPMENT.md](DEVELOPMENT.md).
@@ -79,10 +79,10 @@ On a trusted home network you can skip the login with `DISABLE_AUTH=true`. See [
 | `ALLOWED_ORIGINS` | `http://localhost:8889` | CORS origins; the bundled UI is same-origin, so rarely needed |
 | `BACKUP_WORLD_ACCESS` | true | Backups readable/writable by everyone; `false` keeps source permissions |
 | `UMASK` | 000 | Permissions of files the app creates |
-| `UPDATE_REPO` | rcodehub/docker-template-manager | GitHub repo the update check reads |
+| `UPDATE_REPO` | rcodehub/template-janitor | GitHub repo the update check reads |
 | `TZ` | America/New_York | Timezone |
 
-Default paths: templates `/boot/config/plugins/dockerMan/templates-user`, backups and config under `/mnt/user/appdata/docker-template-manager/`. Only change them for a custom template location.
+Default paths: templates `/boot/config/plugins/dockerMan/templates-user`, backups and config under `/mnt/user/appdata/template-janitor/`. Only change them for a custom template location.
 
 ## Troubleshooting
 
@@ -99,5 +99,5 @@ The Docker socket gives this app full control of Docker (`:ro` doesn't restrict 
 ## More
 
 - [CHANGELOG.md](CHANGELOG.md) · [docs/api.md](docs/api.md) · [DEVELOPMENT.md](DEVELOPMENT.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
-- Bugs and requests: [GitHub Issues](https://github.com/rcodehub/docker-template-manager/issues)
+- Bugs and requests: [GitHub Issues](https://github.com/rcodehub/template-janitor/issues)
 - MIT License. Originally created by Jos Visser; fork maintained by rcodehub.

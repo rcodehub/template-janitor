@@ -16,7 +16,7 @@
 
 **Your API key is a password - and with the Docker socket mounted, it effectively grants control of Docker on your server.**
 
-- Leave `API_KEY` empty to auto-generate: a key is created on first start, printed in the container log, and saved to `<config dir>/api_key` (`appdata/docker-template-manager/config/api_key` on Unraid). It is reused on every restart.
+- Leave `API_KEY` empty to auto-generate: a key is created on first start, printed in the container log, and saved to `<config dir>/api_key` (`appdata/template-janitor/config/api_key` on Unraid). It is reused on every restart.
 - Or set your own: `openssl rand -base64 32`
 - Lost it? Read the file above, or delete it (and clear `API_KEY`) and restart to generate a new one.
 
@@ -44,6 +44,6 @@ What it does **not** do: stop other devices on your network. Everyone who can re
 ## Reporting a vulnerability
 
 Please do **not** open a public issue. Use GitHub's private vulnerability reporting:
-<https://github.com/rcodehub/docker-template-manager/security/advisories/new>
+<https://github.com/rcodehub/template-janitor/security/advisories/new>
 
 For history of security-related changes see [CHANGELOG.md](CHANGELOG.md).

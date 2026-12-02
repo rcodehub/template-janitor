@@ -967,7 +967,7 @@ function App() {
         React.createElement('h2', null, '🔑 API Key Required'),
         React.createElement('p', null, 'Enter your API key to access Template Janitor.'),
         React.createElement('p', { className: 'text-small text-muted' }, 
-          'First start: find the key in the container log (Docker tab → Container icon → Logs). It is also saved in appdata/docker-template-manager/config/api_key.'),
+          'First start: find the key in the container log (Docker tab → Container icon → Logs). It is also saved in appdata/template-janitor/config/api_key.'),
         React.createElement('form', { onSubmit: handleApiKeySubmit },
           React.createElement('input', {
             type: 'password',

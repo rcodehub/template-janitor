@@ -5,9 +5,9 @@
 #   1. cp .env.example .env      (optionally set API_KEY; blank = auto-generated, see logs)
 #   2. docker compose up -d --build
 services:
-  docker-template-manager:
+  template-janitor:
     build: .
-    container_name: docker-template-manager
+    container_name: template-janitor
     ports:
       - "8889:8889"
     volumes:
@@ -15,8 +15,8 @@ services:
       # allows - anyone with the API key has full Docker control. Keep the port off the internet.
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /boot/config/plugins/dockerMan/templates-user:/templates:rw
-      - /mnt/user/appdata/docker-template-manager/backups:/backups:rw
-      - /mnt/user/appdata/docker-template-manager/config:/config:rw
+      - /mnt/user/appdata/template-janitor/backups:/backups:rw
+      - /mnt/user/appdata/template-janitor/config:/config:rw
     environment:
       - API_KEY=${API_KEY:-}
       - DISABLE_AUTH=${DISABLE_AUTH:-false}

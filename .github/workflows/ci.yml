@@ -57,7 +57,7 @@ jobs:
           context: .
           push: false
           load: true
-          tags: docker-template-manager:test
+          tags: template-janitor:test
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -65,7 +65,7 @@ jobs:
         run: |
           docker run -d --name dtm-test -p 8889:8889 \
             -v /var/run/docker.sock:/var/run/docker.sock \
-            docker-template-manager:test
+            template-janitor:test
           for i in $(seq 1 30); do
             curl -sf http://localhost:8889/api/health && break
             sleep 1
@@ -128,12 +128,12 @@ jobs:
           context: .
           push: false
           load: true
-          tags: docker-template-manager:scan
+          tags: template-janitor:scan
 
       - name: Trivy image scan (fails on fixable HIGH/CRITICAL)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: docker-template-manager:scan
+          image-ref: template-janitor:scan
           format: table
           severity: HIGH,CRITICAL
           ignore-unfixed: true

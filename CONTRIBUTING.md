@@ -32,8 +32,8 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 1. **Fork the repository** on GitHub
 2. **Clone your fork** locally:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/docker-template-manager.git
-   cd docker-template-manager
+   git clone https://github.com/YOUR_USERNAME/template-janitor.git
+   cd template-janitor
    ```
 3. **Set up development environment** (see [Development Setup](#development-setup))
 
@@ -43,8 +43,8 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 
 ```bash
 # Clone the repository
-git clone https://github.com/rcodehub/docker-template-manager.git
-cd docker-template-manager
+git clone https://github.com/rcodehub/template-janitor.git
+cd template-janitor
 
 # Start development environment
 docker compose -f docker-compose.local.yml up -d
@@ -96,7 +96,7 @@ AUTO_CLEANUP_ENABLED=false
 ## 📁 Project Structure
 
 ```
-docker-template-manager/
+template-janitor/
 ├── .github/                    # GitHub workflows and templates
 │   ├── workflows/             # ci.yml (tests, build, scan) and publish.yml (image + releases)
 │   ├── ISSUE_TEMPLATE/        # Issue templates
@@ -235,8 +235,8 @@ const isTemplateLoading = loading && selectedTemplate === null;
 python -m pytest tests/ -v
 
 # Docker tests
-docker build -t docker-template-manager:test .
-docker run --rm -p 8889:8889 docker-template-manager:test
+docker build -t template-janitor:test .
+docker run --rm -p 8889:8889 template-janitor:test
 ```
 
 ### Test Coverage

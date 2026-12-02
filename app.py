@@ -595,7 +595,7 @@ def get_version():
     })
 
 _UPDATE_CACHE = {}
-UPDATE_REPO = os.getenv('UPDATE_REPO', 'rcodehub/docker-template-manager').strip()
+UPDATE_REPO = os.getenv('UPDATE_REPO', 'rcodehub/template-janitor').strip()
 
 
 def _parse_version(text):
@@ -610,7 +610,7 @@ def _latest_release():
     """Latest published release of UPDATE_REPO, falling back to the newest v* tag.
 
     Returns (tag, url, notes, published_at) or None when the repo has neither."""
-    headers = {'Accept': 'application/vnd.github+json', 'User-Agent': 'docker-template-manager'}
+    headers = {'Accept': 'application/vnd.github+json', 'User-Agent': 'template-janitor'}
     base = f'https://api.github.com/repos/{UPDATE_REPO}'
     r = requests.get(f'{base}/releases/latest', headers=headers, timeout=10)
     if r.status_code == 200:

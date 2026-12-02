@@ -3,17 +3,17 @@
 # Usage:  docker compose -f docker-compose.ghcr.yml up -d
 # Optional: cp .env.example .env  (API_KEY blank = auto-generated, see container log)
 services:
-  docker-template-manager:
-    image: ghcr.io/rcodehub/docker-template-manager:latest
-    container_name: docker-template-manager
+  template-janitor:
+    image: ghcr.io/rcodehub/template-janitor:latest
+    container_name: template-janitor
     ports:
       - "8889:8889"
     volumes:
       # ":ro" does not limit the Docker API; anyone with the API key has full Docker control.
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /boot/config/plugins/dockerMan/templates-user:/templates:rw
-      - /mnt/user/appdata/docker-template-manager/backups:/backups:rw
-      - /mnt/user/appdata/docker-template-manager/config:/config:rw
+      - /mnt/user/appdata/template-janitor/backups:/backups:rw
+      - /mnt/user/appdata/template-janitor/config:/config:rw
     environment:
       - API_KEY=${API_KEY:-}
       - DISABLE_AUTH=${DISABLE_AUTH:-false}

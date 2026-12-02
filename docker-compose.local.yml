@@ -3,9 +3,9 @@
 #   mkdir -p local-data/templates   (drop some my-*.xml test templates in there)
 #   docker compose -f docker-compose.local.yml up -d --build
 services:
-  docker-template-manager:
+  template-janitor:
     build: .
-    container_name: docker-template-manager-local
+    container_name: template-janitor-local
     ports:
       - "8889:8889"
     volumes:
