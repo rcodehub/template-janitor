@@ -14,6 +14,7 @@
   <Category>Tools:Utilities</Category>
   <WebUI>http://[IP]:[PORT:8889]</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/rcodehub/template-janitor/main/templates/template-janitor.xml</TemplateURL>
+  <MinVer>6.5.0</MinVer>
   <License>https://github.com/rcodehub/template-janitor/blob/main/LICENSE</License>
   <ReadMe>https://github.com/rcodehub/template-janitor/blob/main/readme.md</ReadMe>
   <ExtraSearchTerms>unused templates cleanup cleaner remove delete my-xml user templates dockerman template manager backup restore</ExtraSearchTerms>
