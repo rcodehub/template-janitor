@@ -2,6 +2,27 @@
 
 > **Status: actively maintained.** Template Janitor (formerly Docker Template Manager) is the maintained, working continuation of the project. The last upstream release (v1.4.3) could no longer reach Docker on current Unraid and generated no usable API key; 1.5.5 fixes both and adds safety, security and UI work. Releases and fixes continue here.
 
+## [1.5.6] - 2026-12-02
+
+### Added
+- Fix names button renames templates to my-<Name>.xml (e.g. restored copies with a date in the name)
+- Deleted tab and API to restore deleted templates under their original names
+
+### Fixed
+- Template Name is template-janitor so Unraid creates appdata/template-janitor, not TemplateJanitor
+- Select-all only selects visible rows; refuse deleting in-use templates without confirmation
+
+### Changed
+- Every publish bumps the version and writes the changelog automatically
+- 1.5.5
+- Sync the Unraid template to rcodehub/Unraid-CA-Apps after each publish
+- Set MinVer 6.5.0 in the Unraid template
+- CA template fields (License, ReadMe, search terms, profile), maintained-status changelog
+- Move Unraid template to templates/template-janitor.xml and add Description
+- Rename repository, image and paths to template-janitor
+- Rename display name to Template Janitor; note relation to Previous Apps
+- Condense readme to what the app actually does
+
 ## [1.5.5] - 2026-12-01
 
 First release of the maintained project ([rcodehub/template-janitor](https://github.com/rcodehub/template-janitor)), based on upstream v1.4.3 by Qballjos.

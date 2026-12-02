@@ -5,8 +5,8 @@ Flask application for managing Unraid Docker templates
 """
 
 # Version information
-__version__ = "1.5.5"
-__version_info__ = (1, 5, 5)
+__version__ = "1.5.6"
+__version_info__ = (1, 5, 6)
 
 from flask import send_from_directory
 from flask import Flask, jsonify, request
