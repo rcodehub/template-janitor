@@ -315,3 +315,12 @@ def test_fix_names_never_overwrites(client, env):
     r = client.post("/api/templates/fix-names", json={"dry_run": False}, headers=H).json
     assert r["skipped"] == [{"filename": "old-plex.xml", "proper_filename": "my-plex.xml", "reason": "exists"}]
     assert (tpl / "old-plex.xml").exists() and (tpl / "my-plex.xml").exists()
+
+
+def test_index_busts_browser_cache_with_the_app_version(client):
+    r = client.get("/")
+    body = r.get_data(as_text=True)
+    assert f"app.jsx?v={client.get('/api/version').json['version']}" in body
+    assert "__VERSION__" not in body
+    assert r.headers["Cache-Control"] == "no-cache"
+    assert client.get("/static/app.jsx").headers["Cache-Control"] == "no-cache"

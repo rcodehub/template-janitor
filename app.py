@@ -1368,8 +1368,13 @@ def restore_backup(backup_name):
 @app.route('/')
 @app.route('/index.html')
 def index():
-    """Serve the React app index page"""
-    return send_from_directory('static', 'index.html')
+    """Serve the React app index page. The app version is added to the script/style URLs so a
+    browser never keeps running an old UI after an update."""
+    with open(os.path.join(app.root_path, 'static', 'index.html'), encoding='utf-8') as f:
+        html_text = f.read().replace('__VERSION__', __version__)
+    response = app.response_class(html_text, mimetype='text/html')
+    response.headers['Cache-Control'] = 'no-cache'
+    return response
 
 @app.route('/static/<path:filename>')
 def serve_static(filename):
@@ -1381,7 +1386,9 @@ def serve_static(filename):
         response.headers['Content-Type'] = 'application/javascript; charset=utf-8'
     elif filename.endswith('.css'):
         response.headers['Content-Type'] = 'text/css; charset=utf-8'
-    
+
+    # Always revalidate (cheap 304 via ETag) so updated files are picked up right away
+    response.headers['Cache-Control'] = 'no-cache'
     return response
 
 @app.route('/favicon.ico')
