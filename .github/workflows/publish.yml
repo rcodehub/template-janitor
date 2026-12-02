@@ -92,9 +92,9 @@ jobs:
           body: |
             Image: `ghcr.io/${{ github.repository }}:${{ steps.version.outputs.VERSION_NUMBER }}`
 
-            Install on Unraid with `unraid-template.xml` (attached), or see the
+            Install on Unraid with `templates/template-janitor.xml` (attached), or see the
             [README](https://github.com/${{ github.repository }}#readme).
             Full history: [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)
           files: |
-            unraid-template.xml
+            templates/template-janitor.xml
             docker-compose.ghcr.yml

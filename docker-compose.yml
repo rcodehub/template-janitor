@@ -1,7 +1,7 @@
 # Template Janitor - Unraid (build from source)
 #
 # Most Unraid users should install from the container template instead
-# (see unraid-template.xml). For compose:
+# (see templates/template-janitor.xml). For compose:
 #   1. cp .env.example .env      (optionally set API_KEY; blank = auto-generated, see logs)
 #   2. docker compose up -d --build
 services:

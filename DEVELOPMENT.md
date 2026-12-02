@@ -74,7 +74,7 @@ template-janitor/
 ├── docker-compose.yml          # Production Docker setup
 ├── docker-compose.local.yml   # Development Docker setup
 ├── dockerfile                  # Docker image definition
-├── unraid-template.xml         # Unraid Community Apps template
+├── templates/template-janitor.xml         # Unraid Community Apps template
 └── README.md                   # Project documentation
 ```
 

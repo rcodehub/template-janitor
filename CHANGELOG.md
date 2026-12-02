@@ -37,7 +37,7 @@ First release of the maintained fork ([rcodehub/template-janitor](https://github
 - Removed: duplicate `env.example` (weak example key), broken `.versionrc`, unneeded `.hadolint.yaml`, duplicate `.github/SECURITY_POLICY.md`, the `branch-protection` workflow (shell-injection risk), the unused Vite/React `package.json` dependencies and the GitHub Pages project site (`pages.yml`, `docs/index.html`).
 - Workflows reduced to two: `ci.yml` (tests, Dockerfile lint, image build with a real-socket smoke test, Trivy scan, plus a weekly image scan) and `publish.yml` (pushes `:latest` on every push to `main`; a `v*` tag also publishes the version tag and a GitHub release). Nothing commits back to the repository, and `requirements.txt` is no longer rewritten automatically.
 - Added `tests/` (pytest), a real `.dockerignore`, pinned the Trivy action.
-- `unraid-template.xml`, compose files, docs and workflows now point at the fork; removed the unimplemented `BACKUP_RETENTION_DAYS` and the ineffective `FLASK_DEBUG` option from the template.
+- `templates/template-janitor.xml`, compose files, docs and workflows now point at the fork; removed the unimplemented `BACKUP_RETENTION_DAYS` and the ineffective `FLASK_DEBUG` option from the template.
 
 ## [1.4.0] - 2025-10-23
 

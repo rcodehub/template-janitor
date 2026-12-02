@@ -117,7 +117,7 @@ template-janitor/
 ├── docker-compose.yml          # Production Docker setup
 ├── docker-compose.local.yml   # Development Docker setup
 ├── dockerfile                  # Docker image definition
-├── unraid-template.xml         # Unraid Community Apps template
+├── templates/template-janitor.xml         # Unraid Community Apps template
 └── README.md                   # Project documentation
 ```
 
@@ -345,7 +345,7 @@ Use the provided feature request template with:
 - **API Documentation**: [docs/api.md](docs/api.md)
 - **Migration Guides**: [docs/](docs/)
 - **Docker Setup**: [docker-compose.yml](docker-compose.yml)
-- **Unraid Template**: [unraid-template.xml](unraid-template.xml)
+- **Unraid Template**: [templates/template-janitor.xml](templates/template-janitor.xml)
 
 ## 🤔 Questions?
 
