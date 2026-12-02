@@ -54,22 +54,23 @@ This guide will help you set up a development environment for Docker Template Ma
 ```
 docker-template-manager/
 ├── .github/                    # GitHub workflows and templates
-│   ├── workflows/             # CI/CD pipelines
+│   ├── workflows/             # ci.yml (tests, build, scan) and publish.yml (image + releases)
 │   ├── ISSUE_TEMPLATE/        # Issue templates
 │   └── PULL_REQUEST_TEMPLATE.md
-├── docs/                      # Documentation and website
-│   ├── index.html             # GitHub Pages website
+├── docs/                      # Documentation
 │   ├── api.md                 # API documentation
 │   └── migration guides
 ├── static/                   # Frontend assets
 │   ├── app.jsx                # Main React application
-│   ├── app.js                  # Compiled JavaScript
+│   ├── main.js                # Mounts the React app
+│   ├── vendor/                # Bundled React 19 + Lineicons (no CDN)
 │   ├── app.css                # Styles
 │   ├── index.html             # Main HTML template
 │   └── png/                    # Images and icons
 ├── app.py                      # Flask backend
 ├── requirements.txt            # Python dependencies
-├── package.json                # Node.js dependencies
+├── package.json                # Version/metadata only (no Node dependencies)
+├── tests/                      # pytest suite
 ├── docker-compose.yml          # Production Docker setup
 ├── docker-compose.local.yml   # Development Docker setup
 ├── dockerfile                  # Docker image definition

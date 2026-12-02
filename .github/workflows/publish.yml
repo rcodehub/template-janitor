@@ -1,45 +1,50 @@
-name: Release
+name: Publish
 
-# Push a tag like v1.5.0 (or run manually) to build and publish the image and create a GitHub release.
+# - Push to main  -> publishes ghcr.io/<repo>:latest (and :main-<sha>)
+# - Push a v* tag -> also publishes :<version> and creates a GitHub release
+#     git tag v1.5.0 && git push origin v1.5.0
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [ main ]
+    tags: [ 'v*' ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'tests/**'
+      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version to release (e.g., v1.5.0)'
-        required: true
-        type: string
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
+  publish:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      packages: write
-
+      contents: write   # create the GitHub release
+      packages: write   # push to ghcr.io
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract version
+      - name: Work out version
         id: version
-        env:
-          INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="$INPUT_VERSION"
-          else
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF#refs/tags/}"
+            case "$VERSION" in
+              v[0-9]*.[0-9]*.[0-9]*) ;;
+              *) echo "Tag must look like v1.2.3 (got: $VERSION)"; exit 1 ;;
+            esac
+            echo "IS_RELEASE=true" >> "$GITHUB_OUTPUT"
+            echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "VERSION_NUMBER=${VERSION#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "IS_RELEASE=false" >> "$GITHUB_OUTPUT"
           fi
-          case "$VERSION" in
-            v[0-9]*.[0-9]*.[0-9]*) ;;
-            *) echo "Version must look like v1.2.3 (got: $VERSION)"; exit 1 ;;
-          esac
-          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "VERSION_NUMBER=${VERSION#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Stamp version into the build (not committed back)
+      - name: Stamp release version into the build (not committed back)
+        if: steps.version.outputs.IS_RELEASE == 'true'
         env:
           VERSION: ${{ steps.version.outputs.VERSION_NUMBER }}
         run: |
@@ -64,7 +69,8 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=latest
-            type=raw,value=${{ steps.version.outputs.VERSION_NUMBER }}
+            type=sha,prefix=main-,enable=${{ steps.version.outputs.IS_RELEASE != 'true' }}
+            type=raw,value=${{ steps.version.outputs.VERSION_NUMBER }},enable=${{ steps.version.outputs.IS_RELEASE == 'true' }}
 
       - name: Build and push
         uses: docker/build-push-action@v5
@@ -73,8 +79,11 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       - name: Create GitHub release
+        if: steps.version.outputs.IS_RELEASE == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.VERSION }}
@@ -85,7 +94,7 @@ jobs:
 
             Install on Unraid with `unraid-template.xml` (attached), or see the
             [README](https://github.com/${{ github.repository }}#readme).
-            Full change history: [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)
+            Full history: [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)
           files: |
             unraid-template.xml
             docker-compose.ghcr.yml

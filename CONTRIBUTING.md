@@ -98,7 +98,7 @@ AUTO_CLEANUP_ENABLED=false
 ```
 docker-template-manager/
 ├── .github/                    # GitHub workflows and templates
-│   ├── workflows/             # CI/CD pipelines
+│   ├── workflows/             # ci.yml (tests, build, scan) and publish.yml (image + releases)
 │   ├── ISSUE_TEMPLATE/        # Issue templates
 │   └── PULL_REQUEST_TEMPLATE.md
 ├── docs/                      # Documentation
