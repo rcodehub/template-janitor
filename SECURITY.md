@@ -1,75 +1,40 @@
 # Security Guide
 
-## 🔒 What's Protected
+## What's protected
 
-Version 1.4.0 includes comprehensive security measures:
+- API key authentication on every endpoint except `/api/health` and `/api/version` (header `X-API-Key` only - keys in URLs are not accepted)
+- Constant-time key comparison and throttling of repeated failed attempts (10 per 5 minutes per IP)
+- Path traversal protection and input validation on all file and container names
+- Edited templates must be valid XML; every delete, edit, cleanup and restore keeps a backup first
+- Container environment variables (often secrets) are masked in API responses
+- Strict Content-Security-Policy: scripts, styles and fonts are served by the app itself (no third-party CDNs)
+- CORS restricted to `ALLOWED_ORIGINS`
+- Dependencies pinned and audited (`pip-audit`), weekly Trivy scan and Dependabot updates
 
-- ✅ API key authentication required
-- ✅ Path traversal attacks blocked
-- ✅ All inputs validated
-- ✅ Security headers enabled
-- ✅ CORS restricted
-- ✅ Dependencies updated
-- ✅ Error messages sanitized
+## The API key
 
----
+**Your API key is a password - and with the Docker socket mounted, it effectively grants control of Docker on your server.**
 
-## 🔑 API Key
+- Leave `API_KEY` empty to auto-generate: a key is created on first start, printed in the container log, and saved to `<config dir>/api_key` (`appdata/docker-template-manager/config/api_key` on Unraid). It is reused on every restart.
+- Or set your own: `openssl rand -base64 32`
+- Lost it? Read the file above, or delete it (and clear `API_KEY`) and restart to generate a new one.
 
-**Your API key is like a password - keep it private!**
+## Best practices
 
-### Find Your Key
-Docker → Container icon → Logs → Look for:
-```
-Generated temporary key: xxxxx
-```
+1. Never share your API key
+2. Do **not** expose port 8889 to the internet - local network only, or reach it through a VPN
+3. Keep the container updated
+4. Be aware the Docker socket mount (`:ro` or not) gives the app full Docker API access
 
-### Generate Custom Key
-```bash
-openssl rand -base64 32
-```
-Add to container's `API_KEY` environment variable.
+## Troubleshooting
 
----
+- **401 Unauthorized** - key missing or wrong; see "The API key" above
+- **429 Too many failed attempts** - wait 5 minutes (or restart the container)
+- **Docker disconnected** - check `/api/health`; the socket must be mapped and the container must run as root
 
-## 🛡️ Best Practices
+## Reporting a vulnerability
 
-1. **Never share your API key**
-2. **Don't expose port 8889 to internet** - Local network only
-3. **Use VPN for remote access**
-4. **Update container regularly**
-5. **Check logs periodically**
+Please do **not** open a public issue. Use GitHub's private vulnerability reporting:
+<https://github.com/rcodehub/docker-template-manager/security/advisories/new>
 
----
-
-## 🆘 Issues
-
-**"401 Unauthorized"**
-- API key missing or wrong
-- Check Docker logs for key
-
-**Lost API Key**
-1. Check Docker logs first
-2. Or: Stop → Clear `API_KEY` → Start → New key in logs
-
----
-
-## 🐛 Report Security Issues
-
-**Do NOT open public GitHub issues!**
-
-Email maintainer directly or create private security advisory on GitHub.
-
----
-
-## ✅ Security Checklist
-
-- [ ] API key saved securely
-- [ ] `FLASK_DEBUG` is false
-- [ ] Not exposed to internet
-- [ ] Container updated
-- [ ] Logs monitored
-
----
-
-For more details, see [CHANGELOG.md](CHANGELOG.md)
+For history of security-related changes see [CHANGELOG.md](CHANGELOG.md).

@@ -43,11 +43,11 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 
 ```bash
 # Clone the repository
-git clone https://github.com/qballjos/docker-template-manager.git
+git clone https://github.com/rcodehub/docker-template-manager.git
 cd docker-template-manager
 
 # Start development environment
-docker-compose -f docker-compose.local.yml up -d
+docker compose -f docker-compose.local.yml up -d
 
 # Access the application
 open http://localhost:8889
@@ -58,9 +58,6 @@ open http://localhost:8889
 ```bash
 # Install Python dependencies
 pip install -r requirements.txt
-
-# Install Node.js dependencies (if modifying frontend)
-npm install
 
 # Set up environment variables
 cp .env.example .env
@@ -82,10 +79,10 @@ API_KEY=your-secure-api-key-here
 ALLOWED_ORIGINS=http://localhost:8889,http://localhost:5173
 
 # Timezone
-TZ=Europe/Amsterdam
+TZ=America/New_York
 
 # Debug Mode
-FLASK_DEBUG=true
+FLASK_DEBUG=true   # dev server only (binds to 127.0.0.1)
 
 # Directory Paths (for local development)
 TEMPLATE_DIR=./local-data/templates
@@ -93,7 +90,6 @@ BACKUP_DIR=./local-data/backups
 CONFIG_DIR=./local-data/config
 
 # Backup Settings
-BACKUP_RETENTION_DAYS=30
 AUTO_CLEANUP_ENABLED=false
 ```
 
@@ -237,9 +233,6 @@ const isTemplateLoading = loading && selectedTemplate === null;
 ```bash
 # Python tests
 python -m pytest tests/ -v
-
-# Frontend tests (if available)
-npm test
 
 # Docker tests
 docker build -t docker-template-manager:test .

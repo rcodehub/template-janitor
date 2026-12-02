@@ -1,159 +1,40 @@
-name: Security & Auto-Update
+name: Security scan
 
 on:
   schedule:
-    - cron: '0 2 * * 1'  # Run every Monday at 2 AM
+    - cron: '0 2 * * 1'  # Mondays 02:00 UTC
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  security-scan:
+  scan:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       security-events: write
-    
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@master
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          format: 'sarif'
-          output: 'trivy-results.sarif'
-      
-      - name: Upload Trivy scan results
-        uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: 'trivy-results.sarif'
-      
-      - name: Run Trivy on Dockerfile
-        uses: aquasecurity/trivy-action@master
-        with:
-          scan-type: 'fs'
-          scan-ref: 'dockerfile'
-          format: 'table'
-          output: 'trivy-dockerfile.txt'
-      
-      - name: Check for security issues
-        run: |
-          echo "🔍 Security scan results:"
-          cat trivy-dockerfile.txt || echo "No Dockerfile issues found"
-          
-          # Check for high/critical vulnerabilities
-          if grep -q "HIGH\|CRITICAL" trivy-dockerfile.txt; then
-            echo "⚠️  High/Critical vulnerabilities found"
-            exit 1
-          else
-            echo "✅ No high/critical vulnerabilities found"
-          fi
+      - uses: actions/checkout@v4
 
-  dependency-update:
-    runs-on: ubuntu-latest
-    
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.11'
-      
-      - name: Install dependencies
-        run: |
-          pip install -r requirements.txt
-      
-      - name: Check for outdated packages
-        run: |
-          echo "🔍 Checking for outdated packages..."
-          pip list --outdated --format=json > outdated.json
-          
-          if [ -s outdated.json ]; then
-            echo "📦 Outdated packages found:"
-            cat outdated.json
-            echo "⚠️  Consider updating dependencies"
-          else
-            echo "✅ All packages are up to date"
-          fi
-      
-      - name: Update requirements.txt
-        run: |
-          echo "🔄 Updating requirements.txt..."
-          pip freeze > requirements.txt
-          echo "✅ Requirements updated"
-      
-      - name: Create security report
-        run: |
-          echo "# Security Report - $(date)" > security-report.md
-          echo "" >> security-report.md
-          echo "## Dependency Status" >> security-report.md
-          echo "" >> security-report.md
-          if [ -s outdated.json ]; then
-            echo "⚠️  Outdated packages detected" >> security-report.md
-            cat outdated.json >> security-report.md
-          else
-            echo "✅ All packages are up to date" >> security-report.md
-          fi
-          echo "" >> security-report.md
-          echo "## Recommendations" >> security-report.md
-          echo "- Review and update outdated packages" >> security-report.md
-          echo "- Run security scans regularly" >> security-report.md
-          echo "- Monitor for new vulnerabilities" >> security-report.md
-      
-      - name: Commit security updates
-        run: |
-          git config --local user.email "action@github.com"
-          git config --local user.name "GitHub Action"
-          git add requirements.txt security-report.md
-          if git diff --staged --quiet; then
-            echo "No changes to commit"
-          else
-            git commit -m "security: update dependencies and security report"
-            git push
-          fi
+      - uses: docker/setup-buildx-action@v3
 
-  docker-security:
-    runs-on: ubuntu-latest
-    
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-      
-      - name: Build Docker image
+      - name: Build image
         uses: docker/build-push-action@v5
         with:
           context: .
           push: false
+          load: true
           tags: docker-template-manager:security-test
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      
-      - name: Run Trivy on Docker image
-        uses: aquasecurity/trivy-action@master
+
+      - name: Trivy image scan (fails on HIGH/CRITICAL with a fix available)
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: 'docker-template-manager:security-test'
-          format: 'table'
-          output: 'trivy-image.txt'
-      
-      - name: Check Docker image security
-        run: |
-          echo "🔍 Docker image security scan:"
-          cat trivy-image.txt
-          
-          # Check for high/critical vulnerabilities
-          if grep -q "HIGH\|CRITICAL" trivy-image.txt; then
-            echo "⚠️  High/Critical vulnerabilities in Docker image"
-            exit 1
-          else
-            echo "✅ No high/critical vulnerabilities in Docker image"
-          fi
-      
-      - name: Clean up test image
-        run: |
-          docker rmi docker-template-manager:security-test || true
+          image-ref: docker-template-manager:security-test
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      # Dependency updates are handled by Dependabot (.github/dependabot.yml) as reviewable PRs.
+      # Nothing in this workflow modifies or commits to the repository.

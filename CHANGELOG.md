@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.5.0] - 2026-12-01
+
+First release of the maintained fork ([rcodehub/docker-template-manager](https://github.com/rcodehub/docker-template-manager)), based on upstream v1.4.3 by Qballjos.
+
+### 🐛 Fixes
+- **Docker connection:** the container ran as a non-root user and got `PermissionError(13)` on the Docker socket, leaving the UI empty. It now runs as root (required for the socket and Unraid folders) and reconnects automatically if Docker is temporarily unavailable.
+- **API key auto-generation:** Unraid passes `API_KEY=` as an empty string, which was treated as a real (blank) key, so nothing could log in and no key was ever shown. Blank now means "generate": the key is created on first start, logged, saved to `config/api_key` and reused on restart.
+- **Backup mapping:** the container-to-template mapping saved in backups never matched `my-*.xml` templates.
+- **Update check:** `requests` was never imported, so `/api/check-updates` always failed; it now points at this fork and is cached for an hour.
+- Container names containing dots are accepted; housekeeping folders (`deleted-templates`, `auto-cleanup`, `edited-templates`) no longer appear as backups; creating a backup with an existing name returns 409 instead of silently merging.
+- Compose/CI health checks now fail when the app is unhealthy; `docker-compose.local.yml` had a wrong health URL, hard-coded IP and paths that did not match the app.
+
+### 🛡️ Safety
+- **Cleanup guard:** unused-template detection and cleanup refuse to run (503) when Docker is unreachable, so an unreachable Docker can no longer make every template look unused. Cleanup is a dry run unless `dry_run` is explicitly `false`.
+- Templates are matched to containers by file name **and** by the `<Name>` inside the XML.
+- Restoring a backup first snapshots the current templates to `pre-restore/`; edited templates must be valid XML and are written atomically.
+
+### 🔒 Security
+- API key: constant-time comparison, header only (query-string keys removed), failed-attempt throttling (429), generated key persisted with `0600` permissions.
+- Container environment variables are masked in `/api/containers/<name>`; backup inspect files are owner-only.
+- `/api/health` returns only basic status publicly (503 when degraded); error details and paths need the API key.
+- React 19.3.1 and the Lineicons 4.0 font are bundled locally; no third-party CDN scripts remain and the Content-Security-Policy is `'self'` only.
+- Runs under gunicorn instead of the Flask development server; `FLASK_DEBUG` can no longer expose the debugger on all interfaces.
+- Dependencies updated to patched versions (Flask 3.1.3, flask-cors 6.0.5, docker 7.2.0, requests 2.34.2, gunicorn 27.0.1, Werkzeug 3.1.9) - `pip-audit` reports no known vulnerabilities.
+
+### 🧹 Repository
+- Removed: duplicate `env.example` (weak example key), broken `.versionrc`, unneeded `.hadolint.yaml`, duplicate `.github/SECURITY_POLICY.md`, the `branch-protection` workflow (shell-injection risk), the `code-quality` workflow (merged into CI) and the unused Vite/React `package.json` dependencies.
+- CI rewritten: tests, Dockerfile lint, image build with a real-socket smoke test, Trivy scan. The weekly security workflow no longer rewrites and pushes `requirements.txt`. Release workflow no longer commits to `main`.
+- Added `tests/` (pytest), a real `.dockerignore`, pinned the Trivy action.
+- `unraid-template.xml`, compose files, docs and workflows now point at the fork; removed the unimplemented `BACKUP_RETENTION_DAYS` and the ineffective `FLASK_DEBUG` option from the template.
+
 ## [1.4.0] - 2025-10-23
 
 ### 🎉 Major Features
