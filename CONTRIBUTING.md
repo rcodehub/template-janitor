@@ -1,6 +1,6 @@
-# Contributing to Docker Template Manager
+# Contributing to Template Janitor
 
-Thank you for your interest in contributing to Docker Template Manager! This guide will help you get started with development and understand our contribution process.
+Thank you for your interest in contributing to Template Janitor! This guide will help you get started with development and understand our contribution process.
 
 ## 📋 Table of Contents
 
@@ -360,4 +360,4 @@ Contributors will be recognized in:
 - **Release notes** for significant contributions
 - **GitHub contributors** page
 
-Thank you for contributing to Docker Template Manager! 🎉
+Thank you for contributing to Template Janitor! 🎉

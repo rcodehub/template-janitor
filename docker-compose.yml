@@ -1,4 +1,4 @@
-# Docker Template Manager - Unraid (build from source)
+# Template Janitor - Unraid (build from source)
 #
 # Most Unraid users should install from the container template instead
 # (see unraid-template.xml). For compose:

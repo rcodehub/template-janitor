@@ -1,7 +1,7 @@
 {
   "name": "docker-template-manager",
   "version": "1.5.5",
-  "description": "Docker Template Manager for Unraid",
+  "description": "Template Janitor for Unraid",
   "private": true,
   "license": "MIT",
   "author": "rcodehub",

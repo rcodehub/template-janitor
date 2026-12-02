@@ -1,6 +1,6 @@
 # Development Guide
 
-This guide will help you set up a development environment for Docker Template Manager and understand the codebase structure.
+This guide will help you set up a development environment for Template Janitor and understand the codebase structure.
 
 ## 🛠️ Development Setup
 

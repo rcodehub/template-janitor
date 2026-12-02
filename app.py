@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Docker Template Manager - Backend API
+Template Janitor - Backend API
 Flask application for managing Unraid Docker templates
 """
 

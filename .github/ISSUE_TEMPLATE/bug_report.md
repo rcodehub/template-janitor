@@ -27,7 +27,7 @@ If applicable, add screenshots to help explain your problem.
 ## 🖥️ Environment
 - **OS**: [e.g. Unraid 6.12.0, Ubuntu 22.04, macOS 13.0]
 - **Docker Version**: [e.g. 24.0.0]
-- **Docker Template Manager Version**: [e.g. v1.4.0]
+- **Template Janitor Version**: [e.g. v1.4.0]
 - **Browser**: [e.g. Chrome 118, Firefox 119, Safari 17]
 
 ## 📋 Additional Context

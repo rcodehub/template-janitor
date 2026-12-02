@@ -87,7 +87,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.VERSION }}
-          name: Docker Template Manager ${{ steps.version.outputs.VERSION }}
+          name: Template Janitor ${{ steps.version.outputs.VERSION }}
           generate_release_notes: true
           body: |
             Image: `ghcr.io/${{ github.repository }}:${{ steps.version.outputs.VERSION_NUMBER }}`

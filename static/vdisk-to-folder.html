@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>vDisk → Folder Migration Guide - Docker Template Manager</title>
+    <title>vDisk → Folder Migration Guide - Template Janitor</title>
     <link rel="stylesheet" href="/static/vendor/lineicons/lineicons.css">
     <style>
         * {
@@ -202,16 +202,16 @@
     <div class="container">
         <a href="/" class="back-button">
             <i class="lni lni-arrow-left"></i>
-            Back to Docker Template Manager
+            Back to Template Janitor
         </a>
         
         <div class="header">
             <h1><span class="emoji">🔄</span>vDisk → Folder Migration Guide</h1>
-            <p>Using Docker Template Manager</p>
+            <p>Using Template Janitor</p>
         </div>
         
         <div class="alert alert-info">
-            <strong>📋 Overview:</strong> This guide explains how to migrate your Unraid Docker setup from <strong>vDisk-based storage</strong> to a <strong>folder-based configuration</strong> using the Docker Template Manager web interface.
+            <strong>📋 Overview:</strong> This guide explains how to migrate your Unraid Docker setup from <strong>vDisk-based storage</strong> to a <strong>folder-based configuration</strong> using the Template Janitor web interface.
         </div>
         
         <h2><span class="emoji">🧠</span>What's the Difference?</h2>
@@ -241,7 +241,7 @@
         
         <h2><span class="emoji">⚙️</span>Step 1: Preparation</h2>
         <div class="step">
-            <h3>1. Access Docker Template Manager</h3>
+            <h3>1. Access Template Janitor</h3>
             <p>Open your browser and navigate to <code>http://your-unraid-ip:8889</code></p>
         </div>
         
@@ -304,7 +304,7 @@
         
         <h2><span class="emoji">🚀</span>Step 4: Restore Containers with DTM</h2>
         <div class="step">
-            <h3>1. Access Docker Template Manager</h3>
+            <h3>1. Access Template Janitor</h3>
             <p>Navigate to <code>http://your-unraid-ip:8889</code></p>
         </div>
         
@@ -340,13 +340,13 @@
             <ul>
                 <li>Ensure all containers appear correctly in the Docker interface</li>
                 <li>Start them one by one and verify operation</li>
-                <li>Check Docker Template Manager - all your templates should be listed in the Templates tab</li>
+                <li>Check Template Janitor - all your templates should be listed in the Templates tab</li>
             </ul>
         </div>
         
         <h2><span class="emoji">💾</span>Backup Strategy</h2>
         <div class="alert alert-success">
-            <strong>After migration, use Docker Template Manager for ongoing template management:</strong>
+            <strong>After migration, use Template Janitor for ongoing template management:</strong>
             <ul>
                 <li><strong>Regular backups:</strong> Use the "Create Backup" button in the Backups tab</li>
                 <li><strong>Automatic backups:</strong> Set up a cron job or use Unraid's built-in backup tools</li>
@@ -369,7 +369,7 @@
                 </tr>
                 <tr>
                     <td>Missing templates</td>
-                    <td>Use Docker Template Manager to restore from backup</td>
+                    <td>Use Template Janitor to restore from backup</td>
                 </tr>
                 <tr>
                     <td>Templates not showing</td>
@@ -377,7 +377,7 @@
                 </tr>
                 <tr>
                     <td>Web interface not loading</td>
-                    <td>Verify Docker Template Manager container is running</td>
+                    <td>Verify Template Janitor container is running</td>
                 </tr>
             </tbody>
         </table>
@@ -394,7 +394,7 @@
             <tbody>
                 <tr>
                     <td>Backup templates</td>
-                    <td>Docker Template Manager</td>
+                    <td>Template Janitor</td>
                     <td>Web interface → Backups → Create Backup</td>
                 </tr>
                 <tr>
@@ -409,7 +409,7 @@
                 </tr>
                 <tr>
                     <td>Restore containers</td>
-                    <td>Docker Template Manager</td>
+                    <td>Template Janitor</td>
                     <td>Web interface → Backups → Restore</td>
                 </tr>
             </tbody>
@@ -425,7 +425,7 @@
         
         <div class="footer">
             <p><strong>Author:</strong> Jos Visser (<a href="https://github.com/Qballjos" target="_blank">@Qballjos</a>)<br>
-            <strong>Tool:</strong> <a href="https://github.com/rcodehub/docker-template-manager" target="_blank">Docker Template Manager</a><br>
+            <strong>Tool:</strong> <a href="https://github.com/rcodehub/docker-template-manager" target="_blank">Template Janitor</a><br>
             <strong>License:</strong> MIT | <strong>Version:</strong> 1.4.0</p>
         </div>
     </div>

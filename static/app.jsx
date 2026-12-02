@@ -965,7 +965,7 @@ function App() {
     showApiKeyPrompt && React.createElement('div', { className: 'modal-overlay' },
       React.createElement('div', { className: 'modal' },
         React.createElement('h2', null, '🔑 API Key Required'),
-        React.createElement('p', null, 'Enter your API key to access Docker Template Manager.'),
+        React.createElement('p', null, 'Enter your API key to access Template Janitor.'),
         React.createElement('p', { className: 'text-small text-muted' }, 
           'First start: find the key in the container log (Docker tab → Container icon → Logs). It is also saved in appdata/docker-template-manager/config/api_key.'),
         React.createElement('form', { onSubmit: handleApiKeySubmit },
@@ -1282,12 +1282,12 @@ function App() {
         React.createElement('div', { className: 'sidebar-logo' },
           React.createElement('img', {
             src: '/static/png/logo.svg',
-            alt: 'Docker Template Manager logo',
+            alt: 'Template Janitor logo',
             className: 'logo'
           })
         ),
         React.createElement('div', { className: 'sidebar-brand' },
-          React.createElement('strong', null, 'Docker Template Manager'),
+          React.createElement('strong', null, 'Template Janitor'),
           React.createElement('span', null, 'Unraid fork')
         )
       ),
@@ -1360,7 +1360,7 @@ function App() {
       React.createElement('div', { className: 'top-bar' },
         React.createElement('div', { className: 'top-bar-title' },
           React.createElement('div', { className: 'breadcrumb' },
-            React.createElement('span', { className: 'breadcrumb-item' }, 'Docker Template Manager'),
+            React.createElement('span', { className: 'breadcrumb-item' }, 'Template Janitor'),
             React.createElement('span', { className: 'breadcrumb-separator' }, '›'),
             React.createElement('span', { className: 'breadcrumb-current' }, getPageTitle())
           )
@@ -2081,7 +2081,7 @@ function App() {
         React.createElement('div', { className: 'footer-content' },
           React.createElement('div', { className: 'footer-left' },
             React.createElement('span', { className: 'footer-text' }, 
-              'Docker Template Manager v', version?.version || 'Loading...'
+              'Template Janitor v', version?.version || 'Loading...'
             )
           ),
           React.createElement('div', { className: 'footer-center' },
