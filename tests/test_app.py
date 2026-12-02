@@ -283,3 +283,35 @@ def test_restore_rejects_bad_ids(client, env):
         assert r["restored"] == [] and r["skipped"][0]["reason"] == "not found"
     assert client.post("/api/deleted-templates/restore", json={"ids": []}, headers=H).status_code == 400
     assert client.get("/api/deleted-templates").status_code == 401
+
+
+def test_fix_names_renames_to_my_name_xml(client, env):
+    tpl = env[1]
+    (tpl / "20261202-101130-my-lidarr.xml").write_text("<Container><Name>lidarr</Name></Container>")
+    (tpl / "copy-of-prowlarr.xml").write_text("<Container><Name>prowlarr</Name></Container>")
+    listed = {t["filename"]: t for t in client.get("/api/templates", headers=H).json}
+    assert listed["20261202-101130-my-lidarr.xml"]["needs_rename"] is True
+    assert listed["20261202-101130-my-lidarr.xml"]["proper_filename"] == "my-lidarr.xml"
+    assert listed["my-plex.xml"]["needs_rename"] is False
+    # default is a dry run
+    plan = client.post("/api/templates/fix-names", json={}, headers=H).json
+    assert plan["dry_run"] is True
+    assert {"from": "20261202-101130-my-lidarr.xml", "to": "my-lidarr.xml"} in plan["renames"]
+    assert (tpl / "20261202-101130-my-lidarr.xml").exists()
+    done = client.post("/api/templates/fix-names", json={"dry_run": False}, headers=H).json
+    assert {"from": "copy-of-prowlarr.xml", "to": "my-prowlarr.xml"} in done["renames"]
+    assert (tpl / "my-lidarr.xml").exists() and (tpl / "my-prowlarr.xml").exists()
+    assert not (tpl / "20261202-101130-my-lidarr.xml").exists()
+    assert client.post("/api/templates/fix-names", json={"dry_run": False}, headers=H).json["count"] == 0
+    # a subset can be requested
+    (tpl / "x-lidarr2.xml").write_text("<Container><Name>other</Name></Container>")
+    r = client.post("/api/templates/fix-names", json={"dry_run": False, "filenames": ["nope.xml"]}, headers=H).json
+    assert r["count"] == 0 and (tpl / "x-lidarr2.xml").exists()
+
+
+def test_fix_names_never_overwrites(client, env):
+    tpl = env[1]
+    (tpl / "old-plex.xml").write_text("<Container><Name>plex</Name></Container>")   # my-plex.xml exists
+    r = client.post("/api/templates/fix-names", json={"dry_run": False}, headers=H).json
+    assert r["skipped"] == [{"filename": "old-plex.xml", "proper_filename": "my-plex.xml", "reason": "exists"}]
+    assert (tpl / "old-plex.xml").exists() and (tpl / "my-plex.xml").exists()

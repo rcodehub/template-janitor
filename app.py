@@ -699,8 +699,65 @@ def list_templates():
         )
         template['matched'] = matched_container is not None
         template['container'] = matched_container
-    
+        proper = proper_filename(template['filename'])
+        template['proper_filename'] = proper
+        template['needs_rename'] = bool(proper) and proper != template['filename']
+
     return jsonify(templates)
+
+
+def proper_filename(filename):
+    """The file name Unraid uses for a template: my-<Name from the XML>.xml (None if unknown/invalid)."""
+    path = safe_path_join(TEMPLATE_DIR, filename)
+    name = TemplateManager.read_xml_name(path) if path else None
+    candidate = f'my-{name}.xml' if name else None
+    return candidate if candidate and validate_filename(candidate) else None
+
+
+@app.route('/api/templates/fix-names', methods=['POST'])
+@require_api_key
+def fix_template_names():
+    """Rename templates whose file name is not my-<Name>.xml (for example copies restored with a
+    timestamp in front). Body: {"dry_run": true (default), "filenames": [optional subset]}.
+    Never overwrites: if the proper name is taken the template is skipped."""
+    data = request.get_json(silent=True) or {}
+    dry_run = data.get('dry_run') is not False
+    only = data.get('filenames')
+    if only is not None and not (isinstance(only, list) and all(isinstance(f, str) for f in only)):
+        return jsonify({'error': 'filenames must be a list'}), 400
+
+    # Newest first, so if two copies of one app exist the newest gets the proper name
+    candidates = sorted(TemplateManager.get_all_templates(), key=lambda t: t['modified'], reverse=True)
+    taken = {t['filename'] for t in candidates}
+    renames, skipped = [], []
+    for t in candidates:
+        if only is not None and t['filename'] not in only:
+            continue
+        proper = proper_filename(t['filename'])
+        if not proper or proper == t['filename']:
+            continue
+        if proper in taken:
+            skipped.append({'filename': t['filename'], 'proper_filename': proper, 'reason': 'exists'})
+            continue
+        renames.append({'from': t['filename'], 'to': proper})
+        taken.add(proper)
+
+    done = []
+    if not dry_run:
+        for r in renames:
+            try:
+                src = safe_path_join(TEMPLATE_DIR, r['from'])
+                dst = safe_path_join(TEMPLATE_DIR, r['to'])
+                if src is None or dst is None or os.path.exists(dst):
+                    skipped.append({'filename': r['from'], 'proper_filename': r['to'], 'reason': 'exists'})
+                    continue
+                os.rename(src, dst)
+                done.append(r)
+            except Exception as e:
+                print(f"Error renaming {r['from']}: {e}")
+                skipped.append({'filename': r['from'], 'proper_filename': r['to'], 'reason': 'error'})
+    return jsonify({'dry_run': dry_run, 'renames': done if not dry_run else renames,
+                    'skipped': skipped, 'count': len(done) if not dry_run else len(renames)})
 
 
 @app.route('/api/templates/<filename>', methods=['GET'])

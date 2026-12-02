@@ -723,6 +723,39 @@ function App() {
     setLoading(false);
   };
 
+  const handleFixNames = async () => {
+    setLoading(true);
+    try {
+      const call = async (dryRun) => {
+        const r = await fetchWithAuth(`${API_URL}/api/templates/fix-names`, {
+          method: 'POST',
+          body: JSON.stringify({ dry_run: dryRun })
+        });
+        return r.json();
+      };
+      const plan = await call(true);
+      if (!plan.renames || plan.renames.length === 0) {
+        alert(plan.skipped && plan.skipped.length
+          ? `Nothing can be renamed: ${plan.skipped.length} template(s) would collide with an existing name.`
+          : 'All template names are already correct.');
+      } else {
+        const preview = plan.renames.slice(0, 12).map(r => `${r.from}  →  ${r.to}`).join('\n') +
+          (plan.renames.length > 12 ? `\n... and ${plan.renames.length - 12} more` : '');
+        const note = plan.skipped.length ? `\n\n${plan.skipped.length} will be skipped because the proper name already exists.` : '';
+        if (window.confirm(`Rename ${plan.renames.length} template(s) to my-<Name>.xml?\n\n${preview}${note}`)) {
+          const result = await call(false);
+          alert(`Renamed ${result.count} template(s)`);
+        }
+      }
+    } catch (error) {
+      console.error('Error fixing template names:', error);
+      alert('Error renaming templates');
+    }
+    fetchTemplates();
+    fetchStats();
+    setLoading(false);
+  };
+
   const handleCreateBackup = async () => {
     setLoading(true);
     try {
@@ -983,6 +1016,8 @@ function App() {
       filtered = filtered.filter(t => t.matched);
     } else if (filterStatus === 'unmatched') {
       filtered = filtered.filter(t => !t.matched);
+    } else if (filterStatus === 'rename') {
+      filtered = filtered.filter(t => t.needs_rename);
     }
 
     // Apply sorting
@@ -1477,6 +1512,15 @@ function App() {
             React.createElement('i', { className: 'lni lni-broom' }),
             React.createElement('span', { style: { marginLeft: '4px' } }, 'Cleanup')
           ),
+          activeTab === 'templates' && selectedTemplates.length === 0 && templates.some(t => t.needs_rename) && React.createElement('button', {
+            className: 'top-bar-button',
+            onClick: handleFixNames,
+            disabled: loading,
+            title: 'Rename templates to my-<Name>.xml'
+          },
+            React.createElement('i', { className: 'lni lni-pencil' }),
+            React.createElement('span', { style: { marginLeft: '4px' } }, `Fix names (${templates.filter(t => t.needs_rename).length})`)
+          ),
           activeTab === 'containers' && selectedContainers.length > 0 && React.createElement(React.Fragment, null,
             React.createElement('span', { className: 'selection-count' }, `${selectedContainers.length} selected`),
             React.createElement('button', {
@@ -1689,7 +1733,8 @@ function App() {
             },
               React.createElement('option', { value: 'all' }, 'All Templates'),
               React.createElement('option', { value: 'matched' }, '✓ Matched Only'),
-              React.createElement('option', { value: 'unmatched' }, '✗ Unused Only')
+              React.createElement('option', { value: 'unmatched' }, '✗ Unused Only'),
+              React.createElement('option', { value: 'rename' }, '✎ Needs Rename')
             ),
             React.createElement('select', {
               value: sortBy,
@@ -1797,7 +1842,10 @@ function App() {
                     React.createElement('span', { className: 'status-badge status-matched' }, '✓ Matched') :
                     React.createElement('span', { className: 'status-badge status-unused' }, '✗ Unused')
                 ),
-                React.createElement('td', null, React.createElement('strong', null, template.filename)),
+                React.createElement('td', null,
+                  React.createElement('strong', null, template.filename),
+                  template.needs_rename && React.createElement('div', { style: { fontSize: '12px', color: 'var(--unraid-text-secondary)' } },
+                    `Should be ${template.proper_filename}`)),
                 React.createElement('td', null,
                   template.container ? 
                     React.createElement('span', { className: 'container-name' }, template.container.name) :
