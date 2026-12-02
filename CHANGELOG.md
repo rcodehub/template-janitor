@@ -2,6 +2,15 @@
 
 > **Status: actively maintained.** Template Janitor (formerly Docker Template Manager) is the maintained, working continuation of the project. The last upstream release (v1.4.3) could no longer reach Docker on current Unraid and generated no usable API key; 1.5.5 fixes both and adds safety, security and UI work. Releases and fixes continue here.
 
+## [1.5.8] - 2026-12-02
+
+### Added
+- Review duplicate templates with a diff and choose which to remove
+- Remove duplicates button deletes extra copies of a template (keeps my-&lt;Name&gt;.xml, backs up the rest)
+
+### Fixed
+- Browsers no longer keep an old UI after an update (version in asset URLs, no-cache)
+
 ## [1.5.7] - 2026-12-02
 
 ### Fixed
