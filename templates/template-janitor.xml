@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <Container version="2">
-  <Name>TemplateJanitor</Name>
+  <Name>template-janitor</Name>
   <Repository>ghcr.io/rcodehub/template-janitor:latest</Repository>
   <Registry>https://github.com/rcodehub/template-janitor/pkgs/container/template-janitor</Registry>
   <Network>bridge</Network>

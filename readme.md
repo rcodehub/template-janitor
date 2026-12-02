@@ -23,7 +23,7 @@ A small web UI for Unraid that finds **unused Docker templates** (`my-*.xml` fil
 
 1. **Docker** tab → **Add Container** → in the *Template* field paste
    `https://raw.githubusercontent.com/rcodehub/template-janitor/main/templates/template-janitor.xml`
-   (or copy `templates/template-janitor.xml` to `/boot/config/plugins/dockerMan/templates-user/my-TemplateJanitor.xml`).
+   (or copy `templates/template-janitor.xml` to `/boot/config/plugins/dockerMan/templates-user/my-template-janitor.xml`).
 2. Leave the default paths, leave **API Key** empty (or type a password) → **Apply**.
 3. Click **WebUI** and log in. If you left the key empty, it's printed in the container log (Docker tab → container icon → **Logs**) and saved to `appdata/template-janitor/config/api_key`.
 
