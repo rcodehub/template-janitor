@@ -15,6 +15,7 @@ import docker
 import requests
 import os
 import json
+import filecmp
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -690,7 +691,8 @@ def list_templates():
     """List all templates with matching status"""
     templates = TemplateManager.get_all_templates()
     containers = ContainerManager.get_all_containers()
-    
+    duplicates = find_duplicates(templates)
+
     # Add matching information
     for template in templates:
         matched_container = TemplateManager.find_matching_container(
@@ -702,6 +704,7 @@ def list_templates():
         proper = proper_filename(template['filename'])
         template['proper_filename'] = proper
         template['needs_rename'] = bool(proper) and proper != template['filename']
+        template['duplicate_of'] = duplicates.get(template['filename'])
 
     return jsonify(templates)
 
@@ -712,6 +715,70 @@ def proper_filename(filename):
     name = TemplateManager.read_xml_name(path) if path else None
     candidate = f'my-{name}.xml' if name else None
     return candidate if candidate and validate_filename(candidate) else None
+
+
+def find_duplicates(templates):
+    """{duplicate filename: filename to keep} for templates that describe the same app.
+
+    Templates are grouped by the my-<Name>.xml name their XML <Name> gives them. In a group the
+    file already called my-<Name>.xml is kept (it's the one Unraid uses); if none has that
+    name, the newest is kept. Everything else in the group is a duplicate."""
+    groups = {}
+    for t in templates:
+        key = proper_filename(t['filename'])
+        if key:
+            groups.setdefault(key, []).append(t)
+    result = {}
+    for key, members in groups.items():
+        if len(members) < 2:
+            continue
+        keeper = next((m for m in members if m['filename'] == key), None) or \
+            max(members, key=lambda m: m['modified'])
+        for m in members:
+            if m is not keeper:
+                result[m['filename']] = keeper['filename']
+    return result
+
+
+@app.route('/api/templates/duplicates', methods=['POST'])
+@require_api_key
+def remove_duplicate_templates():
+    """Remove duplicate templates (same <Name>, e.g. a restored copy next to the real one).
+    Body: {"dry_run": true (default)}. The file to keep is chosen by find_duplicates(); every
+    removed file is copied to deleted-templates/ first, so it can be restored from the Deleted tab."""
+    data = request.get_json(silent=True) or {}
+    dry_run = data.get('dry_run') is not False
+    templates = {t['filename']: t for t in TemplateManager.get_all_templates()}
+    dups = find_duplicates(list(templates.values()))
+
+    items = []
+    for dup, keep in sorted(dups.items()):
+        dp, kp = safe_path_join(TEMPLATE_DIR, dup), safe_path_join(TEMPLATE_DIR, keep)
+        if dp is None or kp is None:
+            continue
+        identical = filecmp.cmp(dp, kp, shallow=False)
+        items.append({'filename': dup, 'keep': keep, 'identical': identical,
+                      'duplicate_is_newer': templates[dup]['modified'] > templates[keep]['modified']})
+
+    removed = []
+    if not dry_run:
+        backup_path = os.path.join(BACKUP_DIR, 'deleted-templates')
+        os.makedirs(backup_path, exist_ok=True)
+        stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+        for item in items:
+            try:
+                src = safe_path_join(TEMPLATE_DIR, item['filename'])
+                dest = safe_path_join(backup_path, f"{stamp}-{item['filename']}")
+                if src is None or dest is None:
+                    continue
+                shutil.copy2(src, dest)
+                os.remove(src)
+                removed.append(item['filename'])
+            except Exception as e:
+                print(f"Error removing duplicate {item['filename']}: {e}")
+        relax_permissions(backup_path)
+    return jsonify({'dry_run': dry_run, 'duplicates': items,
+                    'removed': removed, 'count': len(removed) if not dry_run else len(items)})
 
 
 @app.route('/api/templates/fix-names', methods=['POST'])

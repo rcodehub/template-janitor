@@ -324,3 +324,34 @@ def test_index_busts_browser_cache_with_the_app_version(client):
     assert "__VERSION__" not in body
     assert r.headers["Cache-Control"] == "no-cache"
     assert client.get("/static/app.jsx").headers["Cache-Control"] == "no-cache"
+
+
+def test_remove_duplicates_keeps_the_properly_named_file(client, env):
+    tpl = env[1]
+    same = "<Container><Name>Adminer</Name></Container>"
+    (tpl / "my-Adminer.xml").write_text(same)
+    (tpl / "20261202-050421-my-Adminer.xml").write_text(same)
+    (tpl / "20261201-000000-my-Mealie.xml").write_text("<Container><Name>Mealie</Name><A/></Container>")
+    (tpl / "20261202-000000-my-Mealie.xml").write_text("<Container><Name>Mealie</Name><B/></Container>")
+    os.utime(tpl / "20261201-000000-my-Mealie.xml", (1, 1))   # older
+    listed = {t["filename"]: t for t in client.get("/api/templates", headers=H).json}
+    assert listed["20261202-050421-my-Adminer.xml"]["duplicate_of"] == "my-Adminer.xml"
+    assert listed["my-Adminer.xml"]["duplicate_of"] is None
+    assert listed["20261201-000000-my-Mealie.xml"]["duplicate_of"] == "20261202-000000-my-Mealie.xml"  # newest kept
+    assert listed["my-plex.xml"]["duplicate_of"] is None
+
+    plan = client.post("/api/templates/duplicates", json={}, headers=H).json       # dry run by default
+    assert plan["dry_run"] is True and plan["count"] == 2
+    by = {d["filename"]: d for d in plan["duplicates"]}
+    assert by["20261202-050421-my-Adminer.xml"]["identical"] is True
+    assert by["20261201-000000-my-Mealie.xml"]["identical"] is False
+    assert (tpl / "20261202-050421-my-Adminer.xml").exists()
+
+    done = client.post("/api/templates/duplicates", json={"dry_run": False}, headers=H).json
+    assert sorted(done["removed"]) == ["20261201-000000-my-Mealie.xml", "20261202-050421-my-Adminer.xml"]
+    assert (tpl / "my-Adminer.xml").exists() and (tpl / "20261202-000000-my-Mealie.xml").exists()
+    assert not (tpl / "20261202-050421-my-Adminer.xml").exists()
+    # removed copies are restorable from the Deleted tab
+    names = [d["filename"] for d in client.get("/api/deleted-templates", headers=H).json]
+    assert "20261202-050421-my-Adminer.xml" in names
+    assert client.post("/api/templates/duplicates", json={"dry_run": False}, headers=H).json["count"] == 0

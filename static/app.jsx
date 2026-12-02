@@ -756,6 +756,40 @@ function App() {
     setLoading(false);
   };
 
+  const handleRemoveDuplicates = async () => {
+    setLoading(true);
+    try {
+      const call = async (dryRun) => {
+        const r = await fetchWithAuth(`${API_URL}/api/templates/duplicates`, {
+          method: 'POST',
+          body: JSON.stringify({ dry_run: dryRun })
+        });
+        return r.json();
+      };
+      const plan = await call(true);
+      if (!plan.duplicates || plan.duplicates.length === 0) {
+        alert('No duplicate templates found.');
+      } else {
+        const lines = plan.duplicates.slice(0, 12).map(d =>
+          `${d.filename}  (${d.identical ? 'identical' : 'DIFFERENT content'})  →  keeping ${d.keep}`).join('\n') +
+          (plan.duplicates.length > 12 ? `\n... and ${plan.duplicates.length - 12} more` : '');
+        const differ = plan.duplicates.filter(d => !d.identical).length;
+        const warn = differ ? `\n\n${differ} of them differ from the file being kept. Every removed file is saved in the Deleted tab and can be restored.` : '\n\nRemoved files are saved in the Deleted tab and can be restored.';
+        if (window.confirm(`Remove ${plan.duplicates.length} duplicate template(s)?\n\n${lines}${warn}`)) {
+          const result = await call(false);
+          alert(`Removed ${result.count} duplicate template(s)`);
+        }
+      }
+    } catch (error) {
+      console.error('Error removing duplicates:', error);
+      alert('Error removing duplicates');
+    }
+    fetchTemplates();
+    fetchStats();
+    fetchDeleted();
+    setLoading(false);
+  };
+
   const handleCreateBackup = async () => {
     setLoading(true);
     try {
@@ -1018,6 +1052,8 @@ function App() {
       filtered = filtered.filter(t => !t.matched);
     } else if (filterStatus === 'rename') {
       filtered = filtered.filter(t => t.needs_rename);
+    } else if (filterStatus === 'duplicate') {
+      filtered = filtered.filter(t => t.duplicate_of);
     }
 
     // Apply sorting
@@ -1512,14 +1548,23 @@ function App() {
             React.createElement('i', { className: 'lni lni-broom' }),
             React.createElement('span', { style: { marginLeft: '4px' } }, 'Cleanup')
           ),
-          activeTab === 'templates' && selectedTemplates.length === 0 && templates.some(t => t.needs_rename) && React.createElement('button', {
+          activeTab === 'templates' && selectedTemplates.length === 0 && templates.some(t => t.duplicate_of) && React.createElement('button', {
+            className: 'top-bar-button',
+            onClick: handleRemoveDuplicates,
+            disabled: loading,
+            title: 'Remove templates that duplicate another template for the same app'
+          },
+            React.createElement('i', { className: 'lni lni-trash-can' }),
+            React.createElement('span', { style: { marginLeft: '4px' } }, `Remove duplicates (${templates.filter(t => t.duplicate_of).length})`)
+          ),
+          activeTab === 'templates' && selectedTemplates.length === 0 && templates.some(t => t.needs_rename && !t.duplicate_of) && React.createElement('button', {
             className: 'top-bar-button',
             onClick: handleFixNames,
             disabled: loading,
             title: 'Rename templates to my-<Name>.xml'
           },
             React.createElement('i', { className: 'lni lni-pencil' }),
-            React.createElement('span', { style: { marginLeft: '4px' } }, `Fix names (${templates.filter(t => t.needs_rename).length})`)
+            React.createElement('span', { style: { marginLeft: '4px' } }, `Fix names (${templates.filter(t => t.needs_rename && !t.duplicate_of).length})`)
           ),
           activeTab === 'containers' && selectedContainers.length > 0 && React.createElement(React.Fragment, null,
             React.createElement('span', { className: 'selection-count' }, `${selectedContainers.length} selected`),
@@ -1734,7 +1779,8 @@ function App() {
               React.createElement('option', { value: 'all' }, 'All Templates'),
               React.createElement('option', { value: 'matched' }, '✓ Matched Only'),
               React.createElement('option', { value: 'unmatched' }, '✗ Unused Only'),
-              React.createElement('option', { value: 'rename' }, '✎ Needs Rename')
+              React.createElement('option', { value: 'rename' }, '✎ Needs Rename'),
+              React.createElement('option', { value: 'duplicate' }, '⧉ Duplicates')
             ),
             React.createElement('select', {
               value: sortBy,
@@ -1844,6 +1890,8 @@ function App() {
                 ),
                 React.createElement('td', null,
                   React.createElement('strong', null, template.filename),
+                  template.duplicate_of ? React.createElement('div', { style: { fontSize: '12px', color: 'var(--unraid-text-secondary)' } },
+                    `Duplicate of ${template.duplicate_of}`) :
                   template.needs_rename && React.createElement('div', { style: { fontSize: '12px', color: 'var(--unraid-text-secondary)' } },
                     `Should be ${template.proper_filename}`)),
                 React.createElement('td', null,
