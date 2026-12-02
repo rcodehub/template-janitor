@@ -1,6 +1,0 @@
-<?xml version="1.0"?>
-<Repository>
-  <Profile>Maintained Unraid Docker apps by rcodehub. Template Janitor finds and removes unused Docker templates, with backups, from a clean web UI.</Profile>
-  <WebPage>https://github.com/rcodehub/template-janitor</WebPage>
-  <Icon>https://raw.githubusercontent.com/rcodehub/template-janitor/main/static/png/logo.png</Icon>
-</Repository>
