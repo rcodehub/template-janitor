@@ -42,3 +42,18 @@ def test_apply_updates_all_version_files(tmp_path, monkeypatch):
     assert xml.index("[b]9.9.9[/b]") < xml.index("[b]1.5.5")
     import xml.etree.ElementTree as ET
     ET.parse(tmp_path / "templates/template-janitor.xml")           # still valid XML
+
+
+def test_angle_brackets_in_commit_subjects_keep_the_template_valid(tmp_path, monkeypatch):
+    import xml.etree.ElementTree as ET
+    for f in ("app.py", "package.json", "readme.md", "CHANGELOG.md", "templates/template-janitor.xml"):
+        os.makedirs((tmp_path / f).parent, exist_ok=True)
+        shutil.copy(os.path.join(ROOT, f), tmp_path / f)
+    monkeypatch.setattr(release, "ROOT", str(tmp_path))
+    groups = release.classify(["feat: rename files to my-<Name>.xml & more", "1.5.5", "chore: release 1.5.5"])
+    assert groups == {"Added": ["Rename files to my-&lt;Name&gt;.xml &amp; more"], "Fixed": [], "Changed": []}
+    release.apply("9.9.9", "2030-01-02", groups)
+    ET.parse(tmp_path / "templates/template-janitor.xml")
+    release.apply("9.9.10", "2030-01-03", groups)                     # idempotent escaping, no double-escape
+    xml = (tmp_path / "templates/template-janitor.xml").read_text()
+    assert "&amp;amp;" not in xml and "&lt;Name&gt;" in xml

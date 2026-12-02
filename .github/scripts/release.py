@@ -10,10 +10,12 @@ PREVIOUS=<tag or empty> for the workflow.
 """
 import argparse
 import datetime
+import html
 import os
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -45,7 +47,8 @@ def classify(subjects):
     """{'Added': [...], 'Fixed': [...], 'Changed': [...]} from commit subjects."""
     out = {name: [] for name, _ in GROUPS}
     for subject in subjects:
-        if re.match(r"^chore(\(release\))?:\s*(release|v?\d)", subject, re.I):
+        subject = html.escape(subject, quote=False)
+        if re.match(r"^(chore(\(release\))?:\s*(release|v?\d)|v?\d+\.\d+(\.\d+)?$)", subject, re.I):
             continue  # release/version commits are not changes
         m = re.match(r"^(\w+)(\([^)]*\))?!?:\s*(.+)$", subject)
         kind, text = (m.group(1).lower(), m.group(3)) if m else ("change", subject)
@@ -103,12 +106,16 @@ def apply(version, date, groups, write_changelog=True):
 
     tp = os.path.join(ROOT, "templates", "template-janitor.xml")
     t = open(tp, encoding="utf-8", newline="").read()
-    if f"[b]{version}" not in t and write_changelog:
-        m = re.search(r"<Changes>(.*?)</Changes>", t, re.S)
-        entries = [e for e in re.split(r"(?:\[br\]){2}(?=\[b\])", m.group(1)) if e.strip()]
-        entries = ([template_entry(version, groups)] + entries)[:MAX_TEMPLATE_ENTRIES]
-        t = t[:m.start(1)] + "[br][br]".join(entries) + t[m.end(1):]
-        open(tp, "w", encoding="utf-8", newline="").write(t)
+    m = re.search(r"<Changes>(.*?)</Changes>", t, re.S)
+    body = m.group(1)
+    if f"[b]{version}" not in body and write_changelog:
+        entries = [e for e in re.split(r"(?:\[br\]){2}(?=\[b\])", body) if e.strip()]
+        body = "[br][br]".join(([template_entry(version, groups)] + entries)[:MAX_TEMPLATE_ENTRIES])
+    # <Changes> is plain text with [b]/[br] markers: any < > & must be escaped or the XML breaks
+    body = html.escape(html.unescape(body), quote=False)
+    t = t[:m.start(1)] + body + t[m.end(1):]
+    ET.fromstring(t.encode("utf-8"))  # fail here, before anything is committed, if the template is invalid
+    open(tp, "w", encoding="utf-8", newline="").write(t)
 
 
 def main():

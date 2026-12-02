@@ -5,7 +5,7 @@
 ## [1.5.6] - 2026-12-02
 
 ### Added
-- Fix names button renames templates to my-<Name>.xml (e.g. restored copies with a date in the name)
+- Fix names button renames templates to my-`<Name>`.xml (e.g. restored copies with a date in the name)
 - Deleted tab and API to restore deleted templates under their original names
 
 ### Fixed
@@ -14,7 +14,6 @@
 
 ### Changed
 - Every publish bumps the version and writes the changelog automatically
-- 1.5.5
 - Sync the Unraid template to rcodehub/Unraid-CA-Apps after each publish
 - Set MinVer 6.5.0 in the Unraid template
 - CA template fields (License, ReadMe, search terms, profile), maintained-status changelog
