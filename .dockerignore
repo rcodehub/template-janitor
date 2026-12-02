@@ -1,3 +1,17 @@
-# Docker linting exclusions
-# Ignore DL3008 warnings for security-critical packages
-# These packages are updated via apt-get upgrade before installation
+.git
+.github
+.gitignore
+.gitattributes
+.env
+.env.*
+!.env.example
+node_modules
+docs
+*.md
+!requirements.txt
+docker-compose*.yml
+local-data
+__pycache__
+*.pyc
+.vscode
+.idea

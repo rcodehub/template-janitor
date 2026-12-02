@@ -1,21 +1,12 @@
 {
   "name": "docker-template-manager",
-  "version": "1.4.3",
+  "version": "1.5.0",
   "description": "Docker Template Manager for Unraid",
-  "main": "app.py",
-  "scripts": {
-    "dev": "vite",
-    "build": "vite build"
-  },
-  "keywords": ["unraid", "docker", "templates"],
-  "author": "Your Name",
+  "private": true,
   "license": "MIT",
-  "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^5.4.11"
-  },
-  "dependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+  "author": "rcodehub",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rcodehub/docker-template-manager.git"
   }
 }

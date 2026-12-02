@@ -57,3 +57,6 @@ Thumbs.db
 backups/
 config/
 templates/
+# Local development data
+local-data/
+.pytest_cache/

@@ -1,16 +1,9 @@
-# Docker Template Manager - For Unraid
-# 
-# For local development/testing. Unraid users should use the
-# Community Apps template instead.
+# Docker Template Manager - Unraid (build from source)
 #
-# Local setup:
-#   1. cp .env.example .env
-#   2. Generate key: openssl rand -base64 32
-#   3. Add key to .env
-#   4. docker-compose up -d
-
-version: '3.8'
-
+# Most Unraid users should install from the container template instead
+# (see unraid-template.xml). For compose:
+#   1. cp .env.example .env      (optionally set API_KEY; blank = auto-generated, see logs)
+#   2. docker compose up -d --build
 services:
   docker-template-manager:
     build: .
@@ -18,32 +11,23 @@ services:
     ports:
       - "8889:8889"
     volumes:
-      # Docker socket (read-only for security)
+      # Needed to list/start/stop containers. NOTE: ":ro" does not limit what the Docker API
+      # allows - anyone with the API key has full Docker control. Keep the port off the internet.
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      
-      # Unraid paths (adjust for your system)
       - /boot/config/plugins/dockerMan/templates-user:/templates:rw
       - /mnt/user/appdata/docker-template-manager/backups:/backups:rw
       - /mnt/user/appdata/docker-template-manager/config:/config:rw
-    
     environment:
-      # Security (load from .env)
-      - API_KEY=${API_KEY}
+      - API_KEY=${API_KEY:-}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8889}
-      - FLASK_DEBUG=${FLASK_DEBUG:-false}
-      
-      # Configuration
       - TZ=${TZ:-America/New_York}
       - TEMPLATE_DIR=/templates
       - BACKUP_DIR=/backups
       - CONFIG_DIR=/config
-      - BACKUP_RETENTION_DAYS=30
-    
     restart: unless-stopped
-    
     healthcheck:
       test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8889/api/health', timeout=5).raise_for_status()"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 5s
+      start_period: 10s

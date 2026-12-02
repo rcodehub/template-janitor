@@ -1,55 +1,30 @@
-# Use specific version for security
+# Docker Template Manager
 FROM python:3.12-slim-bookworm
 
-# Security: Create non-root user
-RUN groupadd -r appuser && useradd -r -g appuser appuser
-
-# Security: Set environment variables
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# Security: Update packages and install security updates
-# Pin package versions for reproducible builds and security
-RUN apt-get update && \
-    apt-get upgrade -y && \
-    apt-get install -y --no-install-recommends \
-        curl \
-        ca-certificates && \
-    apt-get clean && \
-    rm -rf /var/lib/apt/lists/*
-
-# Set working directory
 WORKDIR /app
 
-# Security: Copy requirements first for better caching
+# Install dependencies first for better layer caching
 COPY requirements.txt .
+RUN pip install -r requirements.txt
 
-# Security: Install dependencies with security flags
-RUN pip install --no-cache-dir --upgrade pip==24.3.1 && \
-    pip install --no-cache-dir -r requirements.txt
-
-# Copy application files
+# Application files
 COPY app.py .
 COPY static/ ./static/
 COPY docker-entrypoint.sh /app/
+RUN chmod +x /app/docker-entrypoint.sh && mkdir -p /templates /backups /config
 
-# Security: Set proper permissions
-RUN chmod +x /app/docker-entrypoint.sh && \
-    chmod 755 /app/app.py && \
-    mkdir -p /templates /backups /config && \
-    chown -R appuser:appuser /app /templates /backups /config
+# NOTE: Runs as root on purpose. On Unraid, /var/run/docker.sock is root-owned and the
+# templates (/boot/config/...) and appdata folders need root/nobody write access. A
+# non-root user failed with "PermissionError(13, 'Permission denied')" on the socket.
 
-# NOTE: Runs as root on purpose. On Unraid, /var/run/docker.sock is root-owned and
-# the templates (/boot/config/...) and appdata folders need root/nobody write access.
-# A non-root user caused "PermissionError(13, 'Permission denied')" on the socket.
-
-# Expose port
 EXPOSE 8889
 
-# Health check with security considerations
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
   CMD python -c "import requests; requests.get('http://localhost:8889/api/health', timeout=5).raise_for_status()"
 
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

@@ -2,14 +2,14 @@
 
 <div align="center">
 
-![Docker Template Manager](https://img.shields.io/badge/Docker%20Template%20Manager-v1.4.3-blue.svg)
+![Docker Template Manager](https://img.shields.io/badge/Docker%20Template%20Manager-v1.5.0-blue.svg)
 ![Unraid](https://img.shields.io/badge/Unraid-Compatible-orange.svg)
 ![Security](https://img.shields.io/badge/Security-Hardened-green.svg)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
 **Professional Docker template management for Unraid with modern web interface**
 
-[🚀 Quick Start](#-installation) • [📖 Documentation](#-features) • [🐛 Report Bug](https://github.com/qballjos/docker-template-manager/issues) • [💡 Request Feature](https://github.com/qballjos/docker-template-manager/issues)
+[🚀 Quick Start](#-installation) • [📖 Documentation](#-features) • [🐛 Report Bug](https://github.com/rcodehub/docker-template-manager/issues) • [💡 Request Feature](https://github.com/rcodehub/docker-template-manager/issues)
 
 </div>
 
@@ -106,63 +106,60 @@ Docker Template Manager isn't just another Docker management tool - it's a **com
 
 ## 🚀 Installation
 
-### Method 1: Unraid Community Applications (Recommended)
+### Method 1: Unraid template (Recommended)
 
-1. **Apps** → **Community Applications** → Search **"Docker Template Manager"**
-2. **Install** → Leave all default settings (they're correct!)
-3. **Set your API Key** in environment variables (or leave empty for auto-generate)
-4. **Click Apply**
-5. Check **Docker logs** for your API key if auto-generated
-6. Click **WebUI** → Enter your API key → Done!
+1. **Docker** tab → scroll to **Template Repositories** (or **Docker Settings** on newer Unraid) → add `https://github.com/rcodehub/docker-template-manager` → **Save**
+   - *Or* copy `unraid-template.xml` to `/boot/config/plugins/dockerMan/templates-user/my-DockerTemplateManager.xml`
+2. **Add Container** → pick **DockerTemplateManager** → leave the default paths as they are
+3. Leave **API Key** empty to auto-generate one (or set your own) → **Apply**
+4. On first start the key is printed in the container log (Docker tab → container icon → **Logs**) and saved to `appdata/docker-template-manager/config/api_key`
+5. Click **WebUI** → enter the API key → done
 
-**That's it!** 🎉
-
-### Method 2: Local Development Setup
+### Method 4: Local Development Setup
 
 For developers and contributors, you can run the application locally:
 
 ```bash
 # Clone the repository
-git clone https://github.com/Qballjos/docker-template-manager.git
+git clone https://github.com/rcodehub/docker-template-manager.git
 cd docker-template-manager
 
 # Start local development environment
-docker-compose -f docker-compose.local.yml up -d --build
+docker compose -f docker-compose.local.yml up -d --build
 
 # Access the application
 open http://localhost:8889
 ```
 
-**Local Development Features:**
-- ✅ **Hot Reload**: Changes to CSS/JS are reflected immediately
-- ✅ **Test Templates**: Pre-configured test templates for development
-- ✅ **Debug Mode**: Enhanced logging and error reporting
-- ✅ **API Testing**: Full API access for testing features
+**Local development notes:**
+- Templates, backups and config live in `./local-data` (git-ignored); put a few `my-*.xml` files in `local-data/templates` to test with
+- The API key is auto-generated on first start and saved to `local-data/config/api_key`
+- Rebuild after changing `app.py` or anything in `static/`
+- Run the tests with `pip install -r requirements.txt pytest && python -m pytest tests/ -v`
 
 **Local Development Commands:**
 ```bash
 # Rebuild container with latest changes
-docker-compose -f docker-compose.local.yml up -d --build
+docker compose -f docker-compose.local.yml up -d --build
 
 # View application logs
-docker-compose -f docker-compose.local.yml logs -f
+docker compose -f docker-compose.local.yml logs -f
 
 # Stop local development
-docker-compose -f docker-compose.local.yml down
+docker compose -f docker-compose.local.yml down
 
 # Access container shell for debugging
-docker exec -it docker-template-manager-local /bin/bash
+docker exec -it docker-template-manager-local bash
 ```
 
-### Method 4: Manual Docker Compose
+### Method 2: Docker Compose
 
-Create a `docker-compose.yml` file:
+Create a `docker-compose.yml` file (or use `docker-compose.ghcr.yml` from this repo):
 
 ```yaml
-version: '3.8'
 services:
   docker-template-manager:
-    image: ghcr.io/qballjos/docker-template-manager:latest
+    image: ghcr.io/rcodehub/docker-template-manager:latest
     container_name: docker-template-manager
     ports:
       - "8889:8889"
@@ -172,17 +169,15 @@ services:
       - /mnt/user/appdata/docker-template-manager/backups:/backups:rw
       - /mnt/user/appdata/docker-template-manager/config:/config:rw
     environment:
-      - TZ=Europe/Amsterdam
+      - TZ=America/New_York
       - TEMPLATE_DIR=/templates
       - BACKUP_DIR=/backups
       - CONFIG_DIR=/config
-      - BACKUP_RETENTION_DAYS=30
-      - AUTO_CLEANUP_ENABLED=false
-      - API_KEY=your-secure-api-key-here
+      # - API_KEY=your-secure-api-key-here   # leave unset to auto-generate (see container log)
     restart: unless-stopped
 ```
 
-### Method 5: Docker Run Command
+### Method 3: Docker Run Command
 
 ```bash
 docker run -d \
@@ -192,13 +187,12 @@ docker run -d \
   -v /boot/config/plugins/dockerMan/templates-user:/templates:rw \
   -v /mnt/user/appdata/docker-template-manager/backups:/backups:rw \
   -v /mnt/user/appdata/docker-template-manager/config:/config:rw \
-  -e TZ=Europe/Amsterdam \
+  -e TZ=America/New_York \
   -e TEMPLATE_DIR=/templates \
   -e BACKUP_DIR=/backups \
   -e CONFIG_DIR=/config \
-  -e API_KEY=your-secure-api-key-here \
   --restart unless-stopped \
-  ghcr.io/qballjos/docker-template-manager:latest
+  ghcr.io/rcodehub/docker-template-manager:latest
 ```
 
 ---
@@ -275,10 +269,10 @@ docker run -d \
 Your API key is required for security. You have two options:
 
 **Option 1: Auto-Generate (Easiest)**
-1. Install with empty `API_KEY` variable
-2. Check Docker logs: Docker tab → Container icon → Logs
-3. Find: `Generated temporary key: xxxxx`
-4. Save this key for accessing the WebUI
+1. Install with an empty `API_KEY` variable
+2. On first start a key is generated, printed in the container log (Docker tab → Container icon → Logs) and saved to `appdata/docker-template-manager/config/api_key`
+3. Later restarts reuse the saved key (the log tells you where it is) - it does not change
+4. Use this key to log in to the WebUI
 
 **Option 2: Custom Key**
 1. Generate: `openssl rand -base64 32`
@@ -371,7 +365,6 @@ Your API key is required for security. You have two options:
 | `API_KEY` | Auto-generated | Authentication key (required) |
 | `ALLOWED_ORIGINS` | Auto-set | CORS security |
 | `TZ` | America/New_York | Your timezone |
-| `FLASK_DEBUG` | false | Keep false for security! |
 
 ---
 
@@ -381,7 +374,7 @@ Your API key is required for security. You have two options:
 **Problem:** API key missing or incorrect
 
 **Solution:**
-1. Check Docker logs for your API key
+1. Check the Docker logs (first start) or `config/api_key` for your API key
 2. Clear browser cache
 3. Try incognito/private window
 4. Re-enter API key
@@ -405,9 +398,16 @@ Your API key is required for security. You have two options:
 
 ### Lost API Key
 **Solution:**
-1. Check Docker logs first (usually there)
-2. Or regenerate: Stop → Clear `API_KEY` → Start → Check logs
-3. New key auto-generated
+1. Read the file `appdata/docker-template-manager/config/api_key` (or the first-start log)
+2. Or regenerate: Stop → delete that file (and clear `API_KEY` if you set one) → Start → new key appears in the log
+
+### Containers list is empty / "Docker disconnected"
+**Problem:** The app can't reach the Docker socket
+
+**Solution:**
+1. Open `http://<server>:8889/api/health` - it should say `"docker": "connected"` (add your API key as an `X-API-Key` header to see the error text)
+2. Make sure `/var/run/docker.sock` is mapped into the container
+3. The container must run as root (the default image does)
 
 ### Search not working
 **Problem:** Browser cache
@@ -430,7 +430,8 @@ Your API key is required for security. You have two options:
 
 ### Version History
 
-- **v1.4.0** (Current) - Sortable tables, hybrid template editor, bulk operations, professional styling
+- **v1.5.0** (Current) - Docker connection fix, safer cleanup, API key auto-generation fix, security hardening, local React/icons (see [CHANGELOG.md](CHANGELOG.md))
+- **v1.4.0** - Sortable tables, hybrid template editor, bulk operations, professional styling
 - **v1.3.0** - Professional UI, theme toggle, container controls, migration guides
 - **v1.2.0** - Search/filter, pie chart, improved UX
 - **v1.1.0** - Security hardening, API authentication
@@ -513,7 +514,7 @@ Built for the Unraid community to make Docker template management easier and saf
 
 ---
 
-**Current Version:** 1.4.0  
+**Current Version:** 1.5.0  
 **Unraid Tested:** 6.11+  
 **Status:** ✅ Production Ready  
 **Security:** ✅ All vulnerabilities fixed  

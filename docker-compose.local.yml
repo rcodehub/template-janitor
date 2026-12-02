@@ -1,6 +1,7 @@
-# Local Development Docker Compose
-# This version doesn't require Unraid-specific paths
-
+# Local development/testing without Unraid paths.
+# Templates, backups and config live in ./local-data (git-ignored).
+#   mkdir -p local-data/templates   (drop some my-*.xml test templates in there)
+#   docker compose -f docker-compose.local.yml up -d --build
 services:
   docker-template-manager:
     build: .
@@ -9,20 +10,20 @@ services:
       - "8889:8889"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./local-data/templates:/app/templates:rw
-      - ./local-data/backups:/app/backups:rw
-      - ./local-data/config:/app/config:rw
+      - ./local-data/templates:/templates:rw
+      - ./local-data/backups:/backups:rw
+      - ./local-data/config:/config:rw
     environment:
-      - API_KEY=${API_KEY}
-      - ALLOWED_ORIGINS=http://localhost:8889,http://192.168.2.82:8889
-      - FLASK_DEBUG=${FLASK_DEBUG:-false}
-      - TZ=${TZ:-Europe/Amsterdam}
-      - TEMPLATE_DIR=/app/templates
-      - BACKUP_DIR=/app/backups
-      - CONFIG_DIR=/app/config
+      - API_KEY=${API_KEY:-}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8889}
+      - TZ=${TZ:-America/New_York}
+      - TEMPLATE_DIR=/templates
+      - BACKUP_DIR=/backups
+      - CONFIG_DIR=/config
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8889/health"]
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8889/api/health', timeout=5).raise_for_status()"]
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 10s

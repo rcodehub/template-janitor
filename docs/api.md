@@ -8,17 +8,15 @@ Docker Template Manager REST API for Unraid.
 
 ## 🔒 Authentication
 
-**All endpoints require API key authentication** (except `/health`)
+**All endpoints require API key authentication** (except `/api/health` and `/api/version`)
 
 ### Headers
 ```http
 X-API-Key: your-api-key-here
 ```
 
-### Query Parameter (Alternative)
-```http
-GET /api/stats?api_key=your-api-key-here
-```
+### Query parameters
+Not supported - keys in URLs leak into logs and browser history. Always use the `X-API-Key` header.
 
 ---
 

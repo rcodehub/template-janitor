@@ -1,6 +1,6 @@
 # Unraid Folder → vDisk Migration Guide (Using Docker Template Manager)
 
-This guide explains how to migrate your Unraid Docker setup from **folder-based storage** back to a **vDisk-based setup** using the [Docker Template Manager](https://github.com/Qballjos/docker-template-manager) web interface.
+This guide explains how to migrate your Unraid Docker setup from **folder-based storage** back to a **vDisk-based setup** using the [Docker Template Manager](https://github.com/rcodehub/docker-template-manager) web interface.
 
 ---
 
@@ -132,6 +132,6 @@ After migration, continue using Docker Template Manager for ongoing management:
 ---
 
 **Author:** Jos Visser ([@Qballjos](https://github.com/Qballjos))  
-**Tool:** [Docker Template Manager](https://github.com/Qballjos/docker-template-manager)  
+**Tool:** [Docker Template Manager](https://github.com/rcodehub/docker-template-manager)  
 **License:** MIT  
 **Version:** 1.4.0

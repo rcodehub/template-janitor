@@ -15,14 +15,14 @@ This guide will help you set up a development environment for Docker Template Ma
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/qballjos/docker-template-manager.git
+   git clone https://github.com/rcodehub/docker-template-manager.git
    cd docker-template-manager
    ```
 
 2. **Start development environment:**
    ```bash
    # Using Docker (Recommended)
-   docker-compose -f docker-compose.local.yml up -d --build
+   docker compose -f docker-compose.local.yml up -d --build
    
    # Or local development
    pip install -r requirements.txt
@@ -83,13 +83,13 @@ docker-template-manager/
 
 ```bash
 # Start development environment
-docker-compose -f docker-compose.local.yml up -d
+docker compose -f docker-compose.local.yml up -d
 
 # View logs
-docker-compose -f docker-compose.local.yml logs -f
+docker compose -f docker-compose.local.yml logs -f
 
 # Stop environment
-docker-compose -f docker-compose.local.yml down
+docker compose -f docker-compose.local.yml down
 ```
 
 ### Local Development
@@ -97,9 +97,6 @@ docker-compose -f docker-compose.local.yml down
 ```bash
 # Install Python dependencies
 pip install -r requirements.txt
-
-# Install Node.js dependencies (if modifying frontend)
-npm install
 
 # Set up environment variables
 cp .env.example .env
@@ -121,10 +118,10 @@ API_KEY=docker-template-manager-2024-secure-key-12345
 ALLOWED_ORIGINS=http://localhost:8889,http://localhost:5173
 
 # Timezone
-TZ=Europe/Amsterdam
+TZ=America/New_York
 
 # Debug Mode
-FLASK_DEBUG=true
+FLASK_DEBUG=true   # dev server only (binds to 127.0.0.1)
 
 # Directory Paths (for local development)
 TEMPLATE_DIR=./local-data/templates
@@ -132,7 +129,6 @@ BACKUP_DIR=./local-data/backups
 CONFIG_DIR=./local-data/config
 
 # Backup Settings
-BACKUP_RETENTION_DAYS=30
 AUTO_CLEANUP_ENABLED=false
 ```
 
@@ -218,9 +214,6 @@ POST /api/backups         # Create backup
 # Python tests (if available)
 python -m pytest tests/ -v
 
-# Frontend tests (if available)
-npm test
-
 # Docker tests
 docker build -t docker-template-manager:test .
 docker run --rm -p 8889:8889 docker-template-manager:test
@@ -241,7 +234,7 @@ docker run --rm -p 8889:8889 docker-template-manager:test
 
 ```bash
 # Start local development with test templates
-docker-compose -f docker-compose.local.yml up -d --build
+docker compose -f docker-compose.local.yml up -d --build
 
 # Access the application
 open http://localhost:8889
@@ -281,13 +274,13 @@ The local environment includes test templates for development:
 
 ```bash
 # Rebuild container with latest changes
-docker-compose -f docker-compose.local.yml up -d --build
+docker compose -f docker-compose.local.yml up -d --build
 
 # View application logs
-docker-compose -f docker-compose.local.yml logs -f
+docker compose -f docker-compose.local.yml logs -f
 
 # Stop local development
-docker-compose -f docker-compose.local.yml down
+docker compose -f docker-compose.local.yml down
 
 # Access container shell for debugging
 docker exec -it docker-template-manager-local /bin/bash
@@ -340,7 +333,7 @@ lsof -i :8889
 sudo kill -9 $(lsof -t -i:8889)
 
 # Restart container
-docker-compose -f docker-compose.local.yml up -d
+docker compose -f docker-compose.local.yml up -d
 ```
 
 **Template Not Showing**
@@ -358,7 +351,7 @@ docker exec -u root docker-template-manager-local chown appuser:appuser /app/tem
 docker exec docker-template-manager-local env | grep API_KEY
 
 # View application logs for API key
-docker logs docker-template-manager-local | grep -i "api"
+docker logs docker-template-manager-local | grep -i "api key"
 ```
 
 **File Permission Issues**
@@ -396,7 +389,7 @@ docker run -d \
   -v /path/to/templates:/templates:rw \
   -v /path/to/backups:/backups:rw \
   -e API_KEY=your-secure-api-key \
-  qballjos/docker-template-manager:latest
+  rcodehub/docker-template-manager:latest
 ```
 
 ## 📝 Code Standards
@@ -523,7 +516,7 @@ curl -H "X-API-Key: your-key" http://localhost:8889/api/health
 - **API Documentation**: [docs/api.md](docs/api.md)
 - **Contributing Guide**: [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Code of Conduct**: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
-- **GitHub Repository**: https://github.com/qballjos/docker-template-manager
+- **GitHub Repository**: https://github.com/rcodehub/docker-template-manager
 
 ## 🤔 Getting Help
 
