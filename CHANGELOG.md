@@ -1,8 +1,10 @@
 # Changelog
 
+> **Status: actively maintained.** Template Janitor (formerly Docker Template Manager) is the maintained, working continuation of the project. The last upstream release (v1.4.3) could no longer reach Docker on current Unraid and generated no usable API key; 1.5.5 fixes both and adds safety, security and UI work. Releases and fixes continue here.
+
 ## [1.5.5] - 2026-12-01
 
-First release of the maintained fork ([rcodehub/template-janitor](https://github.com/rcodehub/template-janitor)), based on upstream v1.4.3 by Qballjos.
+First release of the maintained project ([rcodehub/template-janitor](https://github.com/rcodehub/template-janitor)), based on upstream v1.4.3 by Qballjos.
 
 ### ✨ UI and features
 - **Renamed to Template Janitor** (display name, UI, docs, repository, image and appdata folder).
