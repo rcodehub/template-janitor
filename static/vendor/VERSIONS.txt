@@ -1,0 +1,4 @@
+Vendored front-end dependencies (served locally; no third-party CDN at runtime)
+- react 19.3.1 + react-dom 19.3.1, bundled with esbuild as window.React / window.ReactDOM (react-bundle.js)
+  Rebuild: npm i react@<v> react-dom@<v> esbuild; bundle entry that sets window.React and window.ReactDOM (react-dom/client)
+- Lineicons Free Web Font 4.0 (css + fonts) from https://cdn.lineicons.com/4.0/
