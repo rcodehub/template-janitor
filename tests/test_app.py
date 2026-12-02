@@ -345,8 +345,13 @@ def test_remove_duplicates_keeps_the_properly_named_file(client, env):
     by = {d["filename"]: d for d in plan["duplicates"]}
     assert by["20261202-050421-my-Adminer.xml"]["identical"] is True
     assert by["20261201-000000-my-Mealie.xml"]["identical"] is False
+    assert by["20261202-050421-my-Adminer.xml"]["diff"] == []
+    diff = by["20261201-000000-my-Mealie.xml"]["diff"]
+    assert any(l.startswith("-") and "<B/>" in l for l in diff) and any(l.startswith("+") and "<A/>" in l for l in diff)
     assert (tpl / "20261202-050421-my-Adminer.xml").exists()
 
+    only = client.post("/api/templates/duplicates", json={"dry_run": False, "filenames": ["nope.xml"]}, headers=H).json
+    assert only["removed"] == [] and (tpl / "20261202-050421-my-Adminer.xml").exists()   # only the chosen ones go
     done = client.post("/api/templates/duplicates", json={"dry_run": False}, headers=H).json
     assert sorted(done["removed"]) == ["20261201-000000-my-Mealie.xml", "20261202-050421-my-Adminer.xml"]
     assert (tpl / "my-Adminer.xml").exists() and (tpl / "20261202-000000-my-Mealie.xml").exists()

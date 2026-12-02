@@ -22,6 +22,8 @@ function App() {
   const [showApiKeyPrompt, setShowApiKeyPrompt] = React.useState(!localStorage.getItem('apiKey'));
   const [authRequired, setAuthRequired] = React.useState(true);
   const [deletedTemplates, setDeletedTemplates] = React.useState([]);
+  const [dupPlan, setDupPlan] = React.useState(null);
+  const [dupSelected, setDupSelected] = React.useState([]);
   const [selectedDeleted, setSelectedDeleted] = React.useState([]);
   const [searchTerm, setSearchTerm] = React.useState('');
   const [filterStatus, setFilterStatus] = React.useState('all'); // all, matched, unmatched
@@ -756,34 +758,44 @@ function App() {
     setLoading(false);
   };
 
+  // Step 1: look for duplicates and show them (with a diff) for review
   const handleRemoveDuplicates = async () => {
     setLoading(true);
     try {
-      const call = async (dryRun) => {
-        const r = await fetchWithAuth(`${API_URL}/api/templates/duplicates`, {
-          method: 'POST',
-          body: JSON.stringify({ dry_run: dryRun })
-        });
-        return r.json();
-      };
-      const plan = await call(true);
+      const r = await fetchWithAuth(`${API_URL}/api/templates/duplicates`, {
+        method: 'POST',
+        body: JSON.stringify({ dry_run: true })
+      });
+      const plan = await r.json();
       if (!plan.duplicates || plan.duplicates.length === 0) {
         alert('No duplicate templates found.');
       } else {
-        const lines = plan.duplicates.slice(0, 12).map(d =>
-          `${d.filename}  (${d.identical ? 'identical' : 'DIFFERENT content'})  →  keeping ${d.keep}`).join('\n') +
-          (plan.duplicates.length > 12 ? `\n... and ${plan.duplicates.length - 12} more` : '');
-        const differ = plan.duplicates.filter(d => !d.identical).length;
-        const warn = differ ? `\n\n${differ} of them differ from the file being kept. Every removed file is saved in the Deleted tab and can be restored.` : '\n\nRemoved files are saved in the Deleted tab and can be restored.';
-        if (window.confirm(`Remove ${plan.duplicates.length} duplicate template(s)?\n\n${lines}${warn}`)) {
-          const result = await call(false);
-          alert(`Removed ${result.count} duplicate template(s)`);
-        }
+        setDupPlan(plan.duplicates);
+        setDupSelected(plan.duplicates.map(d => d.filename));
       }
+    } catch (error) {
+      console.error('Error looking for duplicates:', error);
+      alert('Error looking for duplicates');
+    }
+    setLoading(false);
+  };
+
+  // Step 2: remove the ones that were checked in the review window
+  const confirmRemoveDuplicates = async () => {
+    setLoading(true);
+    try {
+      const r = await fetchWithAuth(`${API_URL}/api/templates/duplicates`, {
+        method: 'POST',
+        body: JSON.stringify({ dry_run: false, filenames: dupSelected })
+      });
+      const result = await r.json();
+      alert(`Removed ${result.count} duplicate template(s). They are in the Deleted tab if you need them back.`);
     } catch (error) {
       console.error('Error removing duplicates:', error);
       alert('Error removing duplicates');
     }
+    setDupPlan(null);
+    setDupSelected([]);
     fetchTemplates();
     fetchStats();
     fetchDeleted();
@@ -1398,6 +1410,55 @@ function App() {
       )
     ),
     // Rename Template Modal
+    dupPlan && React.createElement('div', { className: 'modal-overlay' },
+      React.createElement('div', { className: 'modal modal-large' },
+        React.createElement('div', { className: 'modal-header' },
+          React.createElement('h2', null, `Duplicate templates (${dupPlan.length})`)
+        ),
+        React.createElement('div', { className: 'modal-body' },
+          React.createElement('p', null, 'Checked files will be removed; the file named under "keeping" stays. Removed files are saved in the Deleted tab and can be restored. In a diff, ',
+            React.createElement('span', { className: 'diff-del' }, '- lines'), ' are only in the file you keep and ',
+            React.createElement('span', { className: 'diff-add' }, '+ lines'), ' are only in the duplicate.'),
+          dupPlan.map(d => React.createElement('div', { key: d.filename, className: 'dup-item' },
+            React.createElement('label', { className: 'dup-head' },
+              React.createElement('input', {
+                type: 'checkbox',
+                checked: dupSelected.includes(d.filename),
+                onChange: () => setDupSelected(prev => prev.includes(d.filename) ? prev.filter(f => f !== d.filename) : [...prev, d.filename])
+              }),
+              React.createElement('span', { className: 'dup-names' },
+                React.createElement('strong', null, d.filename),
+                React.createElement('span', { className: 'dup-keep' }, ` → keeping ${d.keep}`)),
+              d.identical
+                ? React.createElement('span', { className: 'status-badge status-matched' }, 'Identical')
+                : React.createElement('span', { className: 'status-badge status-unused' }, d.duplicate_is_newer ? 'Differs (duplicate is newer)' : 'Differs')
+            ),
+            !d.identical && d.diff && d.diff.length > 0 && React.createElement('details', null,
+              React.createElement('summary', null, 'Show differences'),
+              React.createElement('pre', { className: 'diff-view' },
+                d.diff.map((line, i) => React.createElement('div', {
+                  key: i,
+                  className: line.startsWith('+++') || line.startsWith('---') ? 'diff-file'
+                    : line.startsWith('+') ? 'diff-add'
+                    : line.startsWith('-') ? 'diff-del'
+                    : line.startsWith('@@') ? 'diff-hunk' : ''
+                }, line || ' ')))
+            )
+          ))
+        ),
+        React.createElement('div', { className: 'modal-footer' },
+          React.createElement('button', {
+            className: 'btn btn-secondary',
+            onClick: () => { setDupPlan(null); setDupSelected([]); }
+          }, 'Cancel'),
+          React.createElement('button', {
+            className: 'btn btn-danger',
+            onClick: confirmRemoveDuplicates,
+            disabled: loading || dupSelected.length === 0
+          }, loading ? 'Removing...' : `Remove ${dupSelected.length} duplicate(s)`)
+        )
+      )
+    ),
     renamingTemplate && React.createElement('div', { className: 'modal-overlay' },
       React.createElement('div', { className: 'modal' },
         React.createElement('h2', null, '✏️ Rename Template'),

@@ -15,6 +15,7 @@ import docker
 import requests
 import os
 import json
+import difflib
 import filecmp
 import shutil
 from datetime import datetime
@@ -744,12 +745,19 @@ def find_duplicates(templates):
 @require_api_key
 def remove_duplicate_templates():
     """Remove duplicate templates (same <Name>, e.g. a restored copy next to the real one).
-    Body: {"dry_run": true (default)}. The file to keep is chosen by find_duplicates(); every
+    Body: {"dry_run": true (default), "filenames": [optional subset to remove]}. The preview
+    includes a unified diff (kept file -> duplicate) for duplicates whose content differs.
+    The file to keep is chosen by find_duplicates(); every
     removed file is copied to deleted-templates/ first, so it can be restored from the Deleted tab."""
     data = request.get_json(silent=True) or {}
     dry_run = data.get('dry_run') is not False
+    only = data.get('filenames')
+    if only is not None and not (isinstance(only, list) and all(isinstance(f, str) for f in only)):
+        return jsonify({'error': 'filenames must be a list'}), 400
     templates = {t['filename']: t for t in TemplateManager.get_all_templates()}
     dups = find_duplicates(list(templates.values()))
+    if only is not None:
+        dups = {d: k for d, k in dups.items() if d in only}
 
     items = []
     for dup, keep in sorted(dups.items()):
@@ -757,7 +765,17 @@ def remove_duplicate_templates():
         if dp is None or kp is None:
             continue
         identical = filecmp.cmp(dp, kp, shallow=False)
-        items.append({'filename': dup, 'keep': keep, 'identical': identical,
+        diff = []
+        if not identical:
+            try:
+                with open(kp, encoding='utf-8', errors='replace') as fk, open(dp, encoding='utf-8', errors='replace') as fd:
+                    diff = list(difflib.unified_diff(fk.read().splitlines(), fd.read().splitlines(),
+                                                     fromfile=keep, tofile=dup, lineterm='', n=2))
+            except OSError:
+                diff = []
+            if len(diff) > 300:
+                diff = diff[:300] + [f'... diff shortened ({len(diff) - 300} more lines)']
+        items.append({'filename': dup, 'keep': keep, 'identical': identical, 'diff': diff,
                       'duplicate_is_newer': templates[dup]['modified'] > templates[keep]['modified']})
 
     removed = []

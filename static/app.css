@@ -2414,3 +2414,17 @@ tr.unused td:nth-child(n+3) { color: var(--unraid-text-secondary); }
 thead th { border-bottom: 2px solid var(--unraid-border); }
 svg path[stroke] { stroke-linejoin: round; }
 .api-key-prompt, .api-key-modal { background: var(--unraid-bg-secondary); border: 1px solid var(--unraid-border-light); border-radius: 14px; }
+
+
+/* Duplicate review window */
+.dup-item { border: 1px solid var(--unraid-border); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+.dup-head { display: flex; align-items: center; gap: 10px; cursor: pointer; flex-wrap: wrap; }
+.dup-names { flex: 1; min-width: 200px; word-break: break-all; }
+.dup-keep { color: var(--unraid-text-secondary); }
+.dup-item summary { cursor: pointer; margin-top: 8px; color: var(--unraid-text-secondary); }
+.diff-view { margin: 8px 0 0; padding: 10px; max-height: 260px; overflow: auto; font-size: 12px; line-height: 1.5;
+  background: var(--unraid-bg-tertiary); border-radius: 6px; white-space: pre-wrap; word-break: break-all; }
+.diff-add { color: var(--success, #2ea043); background: color-mix(in srgb, #2ea043 14%, transparent); }
+.diff-del { color: var(--danger, #f85149); background: color-mix(in srgb, #f85149 14%, transparent); }
+.diff-hunk { color: var(--unraid-text-secondary); }
+.diff-file { color: var(--unraid-text-secondary); font-weight: 600; }
