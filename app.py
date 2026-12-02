@@ -187,6 +187,29 @@ def ensure_directories():
 # Initialize directories
 ensure_directories()
 
+# Backups are readable/writable by everyone by default (so any user on the Unraid box, SMB shares,
+# or other containers can read, move or delete them). Set BACKUP_WORLD_ACCESS=false to disable.
+BACKUP_WORLD_ACCESS = os.getenv('BACKUP_WORLD_ACCESS', 'true').strip().lower() not in ('0', 'false', 'no', 'off')
+
+def relax_permissions(path):
+    """chmod a path (and everything under it) to read/write for everyone. Best effort."""
+    if not BACKUP_WORLD_ACCESS or not path or not os.path.exists(path):
+        return
+    try:
+        if os.path.isdir(path):
+            os.chmod(path, 0o777)
+            for dirpath, dirnames, filenames in os.walk(path):
+                for name in dirnames:
+                    os.chmod(os.path.join(dirpath, name), 0o777)
+                for name in filenames:
+                    os.chmod(os.path.join(dirpath, name), 0o666)
+        else:
+            os.chmod(path, 0o666)
+    except OSError as e:
+        print(f"Warning: could not relax permissions on {path}: {e}")
+
+relax_permissions(BACKUP_DIR)
+
 # Initialize Docker client (lazy + retried, so a temporary failure isn't permanent)
 docker_client = None
 docker_error = None
@@ -385,9 +408,7 @@ class BackupManager:
             inspect_data = ContainerManager.get_container_inspect(container['name'])
             if inspect_data:
                 inspect_file = os.path.join(containers_backup, f"{container['name']}.json")
-                # Inspect data contains environment variables (secrets): owner-only
-                fd = os.open(inspect_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-                with os.fdopen(fd, 'w') as f:
+                with open(inspect_file, 'w') as f:
                     json.dump(inspect_data, f, indent=2)
         
         # Create mapping file
@@ -406,7 +427,8 @@ class BackupManager:
         metadata_file = os.path.join(backup_path, 'metadata.json')
         with open(metadata_file, 'w') as f:
             json.dump(metadata, f, indent=2)
-        
+
+        relax_permissions(backup_path)
         return backup_name
     
     @staticmethod
@@ -498,52 +520,62 @@ def get_version():
     })
 
 _UPDATE_CACHE = {}
+UPDATE_REPO = os.getenv('UPDATE_REPO', 'rcodehub/docker-template-manager').strip()
+
+
+def _parse_version(text):
+    """'v1.5.0' -> (1, 5, 0); returns None if it isn't a plain numeric version."""
+    try:
+        return tuple(int(x) for x in text.strip().lstrip('vV').split('.'))
+    except (ValueError, AttributeError):
+        return None
+
+
+def _latest_release():
+    """Latest published release of UPDATE_REPO, falling back to the newest v* tag.
+
+    Returns (tag, url, notes, published_at) or None when the repo has neither."""
+    headers = {'Accept': 'application/vnd.github+json', 'User-Agent': 'docker-template-manager'}
+    base = f'https://api.github.com/repos/{UPDATE_REPO}'
+    r = requests.get(f'{base}/releases/latest', headers=headers, timeout=10)
+    if r.status_code == 200:
+        rel = r.json()
+        return rel['tag_name'], rel['html_url'], rel.get('body', ''), rel.get('published_at')
+    if r.status_code != 404:
+        r.raise_for_status()
+    r = requests.get(f'{base}/tags?per_page=30', headers=headers, timeout=10)
+    r.raise_for_status()
+    tags = [t['name'] for t in r.json() if _parse_version(t['name'])]
+    if not tags:
+        return None
+    tag = max(tags, key=_parse_version)
+    return tag, f'https://github.com/{UPDATE_REPO}/releases/tag/{tag}', '', None
+
 
 @app.route('/api/check-updates', methods=['GET'])
 def check_updates():
-    """Check for available updates (cached for an hour)"""
+    """Check GitHub (UPDATE_REPO, this fork by default) for a newer release (cached for an hour)"""
     cached = _UPDATE_CACHE.get('value')
     if cached and time.time() - _UPDATE_CACHE['time'] < 3600:
         return jsonify(cached)
+
+    base = {'current_version': __version__, 'repository': UPDATE_REPO}
     try:
-        # Get latest release from GitHub API
-        response = requests.get(
-            'https://api.github.com/repos/rcodehub/docker-template-manager/releases/latest',
-            timeout=10
-        )
-        
-        if response.status_code == 200:
-            latest_release = response.json()
-            latest_version = latest_release['tag_name'].lstrip('v')
-            current_version = __version__
-            
-            # Simple version comparison (assuming semantic versioning)
-            latest_parts = [int(x) for x in latest_version.split('.')]
-            current_parts = [int(x) for x in current_version.split('.')]
-            
-            is_update_available = latest_parts > current_parts
-            
-            result = {
-                'current_version': current_version,
-                'latest_version': latest_version,
-                'update_available': is_update_available,
-                'release_url': latest_release['html_url'],
-                'release_notes': latest_release.get('body', ''),
-                'published_at': latest_release['published_at']
-            }
-            _UPDATE_CACHE.update(value=result, time=time.time())
-            return jsonify(result)
+        latest = _latest_release()
+        if latest is None:
+            result = dict(base, latest_version=__version__, update_available=False,
+                          message='No releases published yet - you are on the latest code')
         else:
-            return jsonify({
-                'error': 'Failed to check for updates',
-                'current_version': __version__
-            }), 500
-            
+            tag, url, notes, published = latest
+            latest_parts, current_parts = _parse_version(tag), _parse_version(__version__)
+            available = bool(latest_parts and current_parts and latest_parts > current_parts)
+            result = dict(base, latest_version=tag.lstrip('vV'), update_available=available,
+                          release_url=url, release_notes=notes, published_at=published)
+        _UPDATE_CACHE.update(value=result, time=time.time())
+        return jsonify(result)
     except Exception as e:
-        return jsonify({
-            'error': 'Error checking for updates',
-            'current_version': __version__
-        }), 500
+        print(f"Error checking for updates: {e}")
+        return jsonify(dict(base, error='Could not reach GitHub to check for updates')), 502
 
 
 @app.route('/api/stats', methods=['GET'])
@@ -639,7 +671,8 @@ def delete_template(filename):
             return jsonify({'error': 'Invalid backup path'}), 500
         
         shutil.copy2(filepath, backup_file)
-        
+        relax_permissions(backup_path)
+
         # Delete original
         os.remove(filepath)
         
@@ -747,6 +780,7 @@ def edit_template(filename):
         
         if backup_file:
             shutil.copy2(filepath, backup_file)
+            relax_permissions(backup_path)
         
         # Write new content atomically (temp file, then replace)
         tmp_path = filepath + '.tmp'
@@ -925,6 +959,7 @@ def cleanup_templates():
                 # Backup before delete
                 os.makedirs(backup_path, exist_ok=True)
                 shutil.copy2(filepath, os.path.join(backup_path, template['filename']))
+                relax_permissions(backup_path)
                 
                 # Delete
                 os.remove(filepath)
@@ -1069,6 +1104,7 @@ def restore_backup(backup_name):
                                    datetime.now().strftime('%Y%m%d-%H%M%S'))
         if os.path.exists(TEMPLATE_DIR):
             shutil.copytree(TEMPLATE_DIR, pre_restore, dirs_exist_ok=True)
+            relax_permissions(pre_restore)
 
         # Copy templates back to templates directory
         restored_count = 0

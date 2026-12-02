@@ -85,3 +85,90 @@ def test_blank_api_key_is_generated_and_persisted(tmp_path, monkeypatch):
     import app as app2
     importlib.reload(app2)
     assert app2.API_KEY == app.API_KEY
+
+
+# ---------------------------------------------------------------- update check
+class _Resp:
+    def __init__(self, status, data=None):
+        self.status_code, self._data = status, data
+
+    def json(self):
+        return self._data
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+
+def _mock_github(monkeypatch, app, routes):
+    def fake_get(url, **kwargs):
+        for suffix, resp in routes.items():
+            if url.endswith(suffix) or suffix in url:
+                return resp
+        return _Resp(404, {})
+    monkeypatch.setattr(app.requests, "get", fake_get)
+    app._UPDATE_CACHE.clear()
+
+
+def test_update_check_uses_this_repo_and_reports_newer_release(env, monkeypatch):
+    app = env[0]
+    seen = []
+    def fake_get(url, **kwargs):
+        seen.append(url)
+        return _Resp(200, {"tag_name": "v9.0.0", "html_url": "https://example/rel", "body": "notes",
+                           "published_at": "2026-01-01T00:00:00Z"})
+    monkeypatch.setattr(app.requests, "get", fake_get)
+    app._UPDATE_CACHE.clear()
+    r = app.app.test_client().get("/api/check-updates").json
+    assert "rcodehub/docker-template-manager" in seen[0]
+    assert r["update_available"] is True and r["latest_version"] == "9.0.0"
+
+
+def test_update_check_without_any_release_is_not_an_error(env, monkeypatch):
+    app = env[0]
+    _mock_github(monkeypatch, app, {"/releases/latest": _Resp(404, {}), "/tags": _Resp(200, [])})
+    r = app.app.test_client().get("/api/check-updates")
+    assert r.status_code == 200
+    assert r.json["update_available"] is False and "No releases" in r.json["message"]
+
+
+def test_update_check_falls_back_to_tags_and_handles_errors(env, monkeypatch):
+    app = env[0]
+    _mock_github(monkeypatch, app, {"/releases/latest": _Resp(404, {}),
+                                    "/tags": _Resp(200, [{"name": "v1.5.0"}, {"name": "v9.1.0"}, {"name": "nightly"}])})
+    r = app.app.test_client().get("/api/check-updates").json
+    assert r["update_available"] is True and r["latest_version"] == "9.1.0"
+    def boom(*a, **k):
+        raise OSError("offline")
+    monkeypatch.setattr(app.requests, "get", boom)
+    app._UPDATE_CACHE.clear()
+    resp = app.app.test_client().get("/api/check-updates")
+    assert resp.status_code == 502 and "error" in resp.json
+
+
+# ---------------------------------------------------------------- backup permissions
+def _modes(path):
+    out = []
+    for dirpath, dirnames, filenames in os.walk(path):
+        out += [os.stat(os.path.join(dirpath, n)).st_mode & 0o777 for n in dirnames + filenames]
+    return out
+
+
+def test_backups_are_world_readable_and_writable_by_default(client, env):
+    bak = env[2]
+    os.chmod(env[1] / "my-plex.xml", 0o600)  # source file is private; the backup copy must still be open
+    client.post("/api/backups", json={"name": "perm1"}, headers=H)
+    client.delete("/api/templates/my-plex.xml", headers=H)
+    modes = _modes(bak)
+    assert modes and all(m & 0o666 == 0o666 for m in modes)
+    assert os.stat(bak).st_mode & 0o777 == 0o777
+
+
+def test_world_access_can_be_disabled(env, monkeypatch):
+    app, _, bak, _ = env
+    monkeypatch.setattr(app, "BACKUP_WORLD_ACCESS", False)
+    f = bak / "x.txt"
+    f.write_text("x")
+    os.chmod(f, 0o600)
+    app.relax_permissions(str(bak))
+    assert os.stat(f).st_mode & 0o777 == 0o600

@@ -166,6 +166,7 @@ function App() {
       setUpdateInfo(data);
     } catch (error) {
       console.error('Error checking for updates:', error);
+      setUpdateInfo({ error: 'Could not check for updates' });
     }
     setCheckingUpdates(false);
   };
@@ -952,7 +953,7 @@ function App() {
         React.createElement('h2', null, '🔑 API Key Required'),
         React.createElement('p', null, 'Enter your API key to access Docker Template Manager.'),
         React.createElement('p', { className: 'text-small text-muted' }, 
-          'Find your API key in Docker logs: Docker tab → Container icon → Logs'),
+          'First start: find the key in the container log (Docker tab → Container icon → Logs). It is also saved in appdata/docker-template-manager/config/api_key.'),
         React.createElement('form', { onSubmit: handleApiKeySubmit },
           React.createElement('input', {
             type: 'password',
@@ -1264,12 +1265,16 @@ function App() {
     },
       // Sidebar Header
       React.createElement('div', { className: 'sidebar-header' },
-        React.createElement('div', { className: 'sidebar-logo' }, 
-          React.createElement('img', { 
-            src: '/static/png/logo.png', 
-            alt: 'Docker Template Manager',
+        React.createElement('div', { className: 'sidebar-logo' },
+          React.createElement('img', {
+            src: '/static/png/logo.svg',
+            alt: 'Docker Template Manager logo',
             className: 'logo'
           })
+        ),
+        React.createElement('div', { className: 'sidebar-brand' },
+          React.createElement('strong', null, 'Docker Template Manager'),
+          React.createElement('span', null, 'Unraid fork')
         )
       ),
       // Sidebar Navigation
@@ -2068,11 +2073,16 @@ function App() {
           React.createElement('div', { className: 'footer-center' },
             updateInfo?.update_available && React.createElement('div', { className: 'update-notification' },
               React.createElement('i', { className: 'lni lni-arrow-up' }),
-              React.createElement('span', null, 'Update Available: v', updateInfo.latest_version),
+              React.createElement('span', null, 'Update available: v', updateInfo.latest_version),
               React.createElement('button', {
                 className: 'btn btn-sm btn-primary',
-                onClick: () => window.open(updateInfo.release_url, '_blank')
-              }, 'View Release')
+                onClick: () => window.open(updateInfo.release_url, '_blank', 'noopener')
+              }, 'View release')
+            ),
+            updateInfo && !updateInfo.update_available && React.createElement('div', {
+              className: `update-notification ${updateInfo.error ? 'warn' : 'ok'}`
+            },
+              React.createElement('span', null, updateInfo.error || updateInfo.message || `You're up to date (v${updateInfo.current_version})`)
             )
           ),
           React.createElement('div', { className: 'footer-right' },

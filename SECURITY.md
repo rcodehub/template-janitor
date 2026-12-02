@@ -7,6 +7,7 @@
 - Path traversal protection and input validation on all file and container names
 - Edited templates must be valid XML; every delete, edit, cleanup and restore keeps a backup first
 - Container environment variables (often secrets) are masked in API responses
+- Backups are readable/writable by everyone by default (`BACKUP_WORLD_ACCESS=true`). Backup files include each container's full settings (including environment variables), so keep the backups share off the internet, or set `BACKUP_WORLD_ACCESS=false`
 - Strict Content-Security-Policy: scripts, styles and fonts are served by the app itself (no third-party CDNs)
 - CORS restricted to `ALLOWED_ORIGINS`
 - Dependencies pinned and audited (`pip-audit`), weekly Trivy scan and Dependabot updates

@@ -4,6 +4,12 @@
 
 First release of the maintained fork ([rcodehub/docker-template-manager](https://github.com/rcodehub/docker-template-manager)), based on upstream v1.4.3 by Qballjos.
 
+### ✨ UI and features
+- **Modern UI:** new colour palette with WCAG-AA contrast in both dark and light themes. Fixed unreadable elements: the nearly invisible sidebar logo, the "Unused" badges (grey on pink at 50% opacity), orange-on-orange buttons with white text, and native checkboxes. Cleaner cards, tables, inputs, modals and focus rings.
+- **New logo:** larger, original "forked + updated" icon (a fork with an update arrow), shipped as SVG for the UI and PNG for the Unraid template, favicon and home-screen icon.
+- **Update check:** reads this fork's GitHub releases (falls back to `v*` tags; override with `UPDATE_REPO`) and now says "up to date", "no releases yet" or "could not reach GitHub" instead of staying silent.
+- **Backups open to everyone by default:** the backups folder and every backup, deleted-template copy and pre-restore snapshot are readable and writable by all users. Disable with `BACKUP_WORLD_ACCESS=false`; `UMASK` (default `000`) controls files created by the app.
+
 ### 🐛 Fixes
 - **Docker connection:** the container ran as a non-root user and got `PermissionError(13)` on the Docker socket, leaving the UI empty. It now runs as root (required for the socket and Unraid folders) and reconnects automatically if Docker is temporarily unavailable.
 - **API key auto-generation:** Unraid passes `API_KEY=` as an empty string, which was treated as a real (blank) key, so nothing could log in and no key was ever shown. Blank now means "generate": the key is created on first start, logged, saved to `config/api_key` and reused on restart.
@@ -19,7 +25,7 @@ First release of the maintained fork ([rcodehub/docker-template-manager](https:/
 
 ### 🔒 Security
 - API key: constant-time comparison, header only (query-string keys removed), failed-attempt throttling (429), generated key persisted with `0600` permissions.
-- Container environment variables are masked in `/api/containers/<name>`; backup inspect files are owner-only.
+- Container environment variables are masked in `/api/containers/<name>`. (Backup inspect files contain the full container settings and follow the open backup permissions above.)
 - `/api/health` returns only basic status publicly (503 when degraded); error details and paths need the API key.
 - React 19.3.1 and the Lineicons 4.0 font are bundled locally; no third-party CDN scripts remain and the Content-Security-Policy is `'self'` only.
 - Runs under gunicorn instead of the Flask development server; `FLASK_DEBUG` can no longer expose the debugger on all interfaces.
