@@ -158,7 +158,7 @@ def test_backups_are_world_readable_and_writable_by_default(client, env):
     bak = env[2]
     os.chmod(env[1] / "my-plex.xml", 0o600)  # source file is private; the backup copy must still be open
     client.post("/api/backups", json={"name": "perm1"}, headers=H)
-    client.delete("/api/templates/my-plex.xml", headers=H)
+    client.delete("/api/templates/my-plex.xml?force=true", headers=H)
     modes = _modes(bak)
     assert modes and all(m & 0o666 == 0o666 for m in modes)
     assert os.stat(bak).st_mode & 0o777 == 0o777
@@ -228,3 +228,25 @@ def test_malformed_allowed_origins_does_not_crash_startup(tmp_path, monkeypatch)
     import app
     assert "tower" in app._EXTRA_HOSTS
     sys.modules.pop("app", None)
+
+
+def test_delete_refuses_templates_in_use_unless_forced(client, env):
+    tpl = env[1]
+    r = client.delete("/api/templates/my-plex.xml", headers=H)
+    assert r.status_code == 409 and r.json["in_use"] is True
+    assert (tpl / "my-plex.xml").exists()
+    # unused templates delete normally, with a backup
+    assert client.delete("/api/templates/my-oldapp.xml", headers=H).status_code == 200
+    assert not (tpl / "my-oldapp.xml").exists()
+    assert any((env[2] / "deleted-templates").glob("*my-oldapp.xml"))
+    # explicit confirmation is required to remove one that is in use
+    assert client.delete("/api/templates/my-plex.xml?force=true", headers=H).status_code == 200
+
+
+def test_delete_refuses_when_docker_unreachable(env):
+    app, tpl, *_ = env
+    app.docker_client = None
+    app.get_docker_client = lambda: None
+    c = app.app.test_client()
+    assert c.delete("/api/templates/my-plex.xml", headers=H).status_code == 503
+    assert (tpl / "my-plex.xml").exists()

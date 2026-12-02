@@ -732,7 +732,18 @@ def delete_template(filename):
     filepath = safe_path_join(TEMPLATE_DIR, filename)
     if filepath is None or not os.path.exists(filepath):
         return jsonify({'error': 'Template not found'}), 404
-    
+
+    # Safety: a template that belongs to an existing container is only deleted when the caller
+    # explicitly confirms with ?force=true. If Docker can't be checked, refuse.
+    if request.args.get('force', '').lower() != 'true':
+        try:
+            containers = ContainerManager.get_all_containers(strict=True)
+        except DockerUnavailable:
+            return jsonify({'error': 'Docker is not reachable; cannot check whether this template is in use'}), 503
+        tpl = next((t for t in TemplateManager.get_all_templates() if t['filename'] == filename), None)
+        if tpl and TemplateManager.find_matching_container(tpl, containers):
+            return jsonify({'error': 'Template is in use by a container', 'in_use': True}), 409
+
     try:
         # Backup before delete
         backup_path = os.path.join(BACKUP_DIR, 'deleted-templates')

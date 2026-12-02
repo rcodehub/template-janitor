@@ -199,6 +199,13 @@ function App() {
         alert('Template deleted successfully');      
         fetchTemplates();
         fetchStats();
+      } else if (response.status === 409) {
+        if (window.confirm(`${filename} is IN USE by a container. Delete it anyway? (a backup copy is kept)`)) {
+          const forced = await fetchWithAuth(`${API_URL}/api/templates/${encodeURIComponent(filename)}?force=true`, { method: 'DELETE' });
+          alert(forced.ok ? 'Template deleted successfully' : 'Error deleting template');
+          fetchTemplates();
+          fetchStats();
+        }
       } else {
         alert('Error deleting template');
       }
@@ -862,23 +869,40 @@ function App() {
       return;
     }
 
-    if (!window.confirm(`Delete ${selectedTemplates.length} selected templates?`)) {
+    const chosen = templates.filter(t => selectedTemplates.includes(t.filename));
+    const inUse = chosen.filter(t => t.matched);
+    const preview = chosen.slice(0, 10).map(t => t.filename).join('\n') + (chosen.length > 10 ? `\n... and ${chosen.length - 10} more` : '');
+
+    if (!window.confirm(`Delete these ${chosen.length} templates? (a backup copy is kept)\n\n${preview}`)) {
       return;
     }
 
+    // Templates that belong to existing containers are skipped unless explicitly confirmed
+    let includeInUse = false;
+    if (inUse.length > 0) {
+      includeInUse = window.confirm(
+        `WARNING: ${inUse.length} of the selected templates are IN USE by containers:\n\n` +
+        inUse.slice(0, 10).map(t => t.filename).join('\n') +
+        `\n\nOK = delete them too.  Cancel = skip them and delete only the unused ones.`);
+    }
+
     setLoading(true);
-    for (const filename of selectedTemplates) {
+    let deleted = 0;
+    for (const t of chosen) {
+      if (t.matched && !includeInUse) continue;
       try {
-        await fetchWithAuth(`${API_URL}/api/templates/${filename}`, { method: 'DELETE' });
+        const url = `${API_URL}/api/templates/${encodeURIComponent(t.filename)}` + (t.matched ? '?force=true' : '');
+        const r = await fetchWithAuth(url, { method: 'DELETE' });
+        if (r.ok) deleted++;
       } catch (error) {
-        console.error(`Error deleting ${filename}:`, error);
+        console.error(`Error deleting ${t.filename}:`, error);
       }
     }
     setSelectedTemplates([]);
     fetchTemplates();
     fetchStats();
     setLoading(false);
-    alert(`Deleted ${selectedTemplates.length} templates`);
+    alert(`Deleted ${deleted} of ${chosen.length} selected templates`);
   };
 
   // Filter and sort templates
@@ -1603,13 +1627,18 @@ function App() {
                   React.createElement('input', { 
                     type: 'checkbox',
                     onChange: (e) => {
+                      // Only the rows currently shown (respects the search and Matched/Unused filters)
+                      const visible = getFilteredAndSortedTemplates().map(t => t.filename);
                       if (e.target.checked) {
-                        setSelectedTemplates(templates.map(t => t.filename));
+                        setSelectedTemplates(prev => Array.from(new Set([...prev, ...visible])));
                       } else {
-                        setSelectedTemplates([]);
+                        setSelectedTemplates(prev => prev.filter(f => !visible.includes(f)));
                       }
                     },
-                    checked: selectedTemplates.length === templates.length && templates.length > 0
+                    checked: (() => {
+                      const visible = getFilteredAndSortedTemplates();
+                      return visible.length > 0 && visible.every(t => selectedTemplates.includes(t.filename));
+                    })()
                   })
                 ),
                 React.createElement('th', { 

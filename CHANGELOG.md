@@ -23,6 +23,8 @@ First release of the maintained project ([rcodehub/template-janitor](https://git
 - Compose/CI health checks now fail when the app is unhealthy; `docker-compose.local.yml` had a wrong health URL, hard-coded IP and paths that did not match the app.
 
 ### 🛡️ Safety
+- **Select-all fix:** the header checkbox selected every template in the folder even when the list was filtered (e.g. "Unused only"), so deleting the "selected" templates could remove templates that are in use. It now selects only the rows shown. Bulk delete lists the files, warns separately about templates in use and skips them unless you confirm, and reports the real count.
+- **In-use guard:** deleting a template that belongs to a container is refused (409) unless explicitly forced; deleting also refuses when Docker can't be checked.
 - **Cleanup guard:** unused-template detection and cleanup refuse to run (503) when Docker is unreachable, so an unreachable Docker can no longer make every template look unused. Cleanup is a dry run unless `dry_run` is explicitly `false`.
 - Templates are matched to containers by file name **and** by the `<Name>` inside the XML.
 - Restoring a backup first snapshots the current templates to `pre-restore/`; edited templates must be valid XML and are written atomically.
