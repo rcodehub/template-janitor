@@ -1,57 +1,85 @@
 name: Publish
 
-# - Push to main  -> publishes ghcr.io/<repo>:latest (and :main-<sha>)
-# - Push a v* tag -> also publishes :<version> and creates a GitHub release
-#     git tag v1.5.5 && git push origin v1.5.5
+# Every push to main (that changes code) publishes a new version automatically:
+#   1. runs the tests
+#   2. bumps the patch version (1.5.5 -> 1.5.6 ...; the first release uses the version in app.py)
+#   3. writes a summary of the commits since the last release into CHANGELOG.md and the
+#      Unraid template, commits that as "chore(release): vX.Y.Z" and tags it
+#   4. builds and pushes ghcr.io/<repo>:latest and :<version>, and creates a GitHub release
+# For a bigger bump run this workflow by hand (Actions -> Publish -> Run workflow) and pick
+# minor or major.
 on:
   push:
     branches: [ main ]
-    tags: [ 'v*' ]
     paths-ignore:
       - '**.md'
       - 'docs/**'
       - 'tests/**'
       - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [ patch, minor, major ]
+        default: patch
 
 concurrency:
-  group: publish-${{ github.ref }}
+  group: publish
   cancel-in-progress: false
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # create the GitHub release
+      contents: write   # commit the version bump, tag, create the release
       packages: write   # push to ghcr.io
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # tags and history are needed to summarize what changed
 
-      - name: Work out version
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Run the tests
+        run: |
+          pip install -r requirements.txt pytest
+          python -m pytest tests -q
+
+      - name: Bump version and update the changelog
         id: version
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF#refs/tags/}"
-            case "$VERSION" in
-              v[0-9]*.[0-9]*.[0-9]*) ;;
-              *) echo "Tag must look like v1.2.3 (got: $VERSION)"; exit 1 ;;
-            esac
-            echo "IS_RELEASE=true" >> "$GITHUB_OUTPUT"
-            echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
-            echo "VERSION_NUMBER=${VERSION#v}" >> "$GITHUB_OUTPUT"
-          else
-            echo "IS_RELEASE=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Stamp release version into the build (not committed back)
-        if: steps.version.outputs.IS_RELEASE == 'true'
         env:
-          VERSION: ${{ steps.version.outputs.VERSION_NUMBER }}
+          BUMP: ${{ github.event.inputs.bump || 'patch' }}
         run: |
-          sed -i -E "s/^__version__ = \".*\"/__version__ = \"$VERSION\"/" app.py
-          sed -i -E "s/^__version_info__ = \(.*\)/__version_info__ = (${VERSION//./, })/" app.py
-          sed -i -E "s/\"version\": \".*\"/\"version\": \"$VERSION\"/" package.json
-          grep -n "__version" app.py | head -2
+          python3 .github/scripts/release.py --bump "$BUMP" | tee release.out
+          VERSION="$(sed -n 's/^VERSION=//p' release.out)"
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
+          # Notes for the GitHub release: the changelog section for this version
+          awk -v v="## [$VERSION]" 'index($0, v)==1 {p=1; next} p && /^## \[/ {exit} p' CHANGELOG.md > release-notes.md
+          rm release.out
+
+      - name: Commit, tag and push the release
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app.py package.json readme.md CHANGELOG.md templates/template-janitor.xml
+          if git diff --cached --quiet; then
+            echo "No version files changed (first release or already stamped)."
+          else
+            git commit -m "chore(release): v${VERSION} [skip ci]"
+          fi
+          for i in 1 2 3; do
+            git pull --rebase origin main \
+              && git tag -f "v${VERSION}" \
+              && git push origin HEAD:main "v${VERSION}" && break
+            sleep 3
+          done
+          git ls-remote --tags origin "v${VERSION}" | grep -q . || { echo "tag was not pushed"; exit 1; }
 
       - uses: docker/setup-buildx-action@v3
 
@@ -69,8 +97,8 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=latest
-            type=sha,prefix=main-,enable=${{ steps.version.outputs.IS_RELEASE != 'true' }}
-            type=raw,value=${{ steps.version.outputs.VERSION_NUMBER }},enable=${{ steps.version.outputs.IS_RELEASE == 'true' }}
+            type=raw,value=${{ steps.version.outputs.VERSION }}
+            type=sha,prefix=main-
 
       - name: Build and push
         uses: docker/build-push-action@v5
@@ -82,19 +110,24 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Write the release notes
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          {
+            cat release-notes.md
+            echo
+            echo "Image: \`ghcr.io/${GITHUB_REPOSITORY}:${VERSION}\`"
+            echo
+            echo "Install on Unraid with the attached \`template-janitor.xml\`, or see the [README](https://github.com/${GITHUB_REPOSITORY}#readme). Full history: [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md)"
+          } > release-body.md
+
       - name: Create GitHub release
-        if: steps.version.outputs.IS_RELEASE == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.VERSION }}
-          name: Template Janitor ${{ steps.version.outputs.VERSION }}
-          generate_release_notes: true
-          body: |
-            Image: `ghcr.io/${{ github.repository }}:${{ steps.version.outputs.VERSION_NUMBER }}`
-
-            Install on Unraid with `templates/template-janitor.xml` (attached), or see the
-            [README](https://github.com/${{ github.repository }}#readme).
-            Full history: [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)
+          tag_name: v${{ steps.version.outputs.VERSION }}
+          name: Template Janitor v${{ steps.version.outputs.VERSION }}
+          body_path: release-body.md
           files: |
             templates/template-janitor.xml
             docker-compose.ghcr.yml
