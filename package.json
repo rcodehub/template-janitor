@@ -1,6 +1,6 @@
 {
   "name": "docker-template-manager",
-  "version": "1.5.0",
+  "version": "1.5.5",
   "description": "Docker Template Manager for Unraid",
   "private": true,
   "license": "MIT",

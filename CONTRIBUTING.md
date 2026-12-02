@@ -296,8 +296,8 @@ We use [Semantic Versioning](https://semver.org/):
 2. **Update CHANGELOG.md** with new features/fixes
 3. **Create a tag**:
    ```bash
-   git tag v1.5.0
-   git push origin v1.5.0
+   git tag v1.5.5
+   git push origin v1.5.5
    ```
 4. **GitHub Actions** will automatically:
    - Build Docker image

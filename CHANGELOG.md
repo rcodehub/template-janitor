@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.5.0] - 2026-12-01
+## [1.5.5] - 2026-12-01
 
 First release of the maintained fork ([rcodehub/docker-template-manager](https://github.com/rcodehub/docker-template-manager)), based on upstream v1.4.3 by Qballjos.
 

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Docker Template Manager](https://img.shields.io/badge/Docker%20Template%20Manager-v1.5.0-blue.svg)
+![Docker Template Manager](https://img.shields.io/badge/Docker%20Template%20Manager-v1.5.5-blue.svg)
 ![Unraid](https://img.shields.io/badge/Unraid-Compatible-orange.svg)
 ![Security](https://img.shields.io/badge/Security-Hardened-green.svg)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
@@ -37,7 +37,7 @@ Docker Template Manager isn't just another Docker management tool - it's a **com
 - **💾 Backup & Restore** - Create and manage backups of your templates and containers
 - **🎨 Modern UI** - Professional interface with dark/light theme support
 - **📱 Mobile Responsive** - Works perfectly on desktop, tablet, and mobile devices
-- **🔒 Secure** - API key authentication and secure file operations
+- **🔒 Secure** - Password (API key) login, or optionally none on a trusted LAN, and secure file operations
 - **⚡ Fast** - Optimized for performance with sortable tables and bulk operations
 
 ### 🎯 Perfect For
@@ -274,10 +274,11 @@ Your API key is required for security. You have two options:
 3. Later restarts reuse the saved key (the log tells you where it is) - it does not change
 4. Use this key to log in to the WebUI
 
-**Option 2: Custom Key**
-1. Generate: `openssl rand -base64 32`
-2. Add to container's `API_KEY` environment variable
-3. Use this key in the WebUI
+**Option 2: Your own password**
+1. Set the container's `API_KEY` variable to any password you like
+2. Use it to log in to the WebUI
+
+> **Note:** the API key is just a password. You can simply type a normal password - it does not need to be a random string or a hash. (`openssl rand -base64 32` is only a suggestion if you want a strong one.) Prefer no login at all on a trusted home network? See `DISABLE_AUTH` below.
 
 **Finding Your Key:**
 - **Unraid:** Docker tab → Container icon → Logs
@@ -435,7 +436,7 @@ Your API key is required for security. You have two options:
 
 ### Version History
 
-- **v1.5.0** (Current) - Docker connection fix, safer cleanup, API key auto-generation fix, security hardening, local React/icons (see [CHANGELOG.md](CHANGELOG.md))
+- **v1.5.5** (Current) - Docker connection fix, safer cleanup, API key auto-generation fix, security hardening, local React/icons (see [CHANGELOG.md](CHANGELOG.md))
 - **v1.4.0** - Sortable tables, hybrid template editor, bulk operations, professional styling
 - **v1.3.0** - Professional UI, theme toggle, container controls, migration guides
 - **v1.2.0** - Search/filter, pie chart, improved UX
@@ -519,7 +520,7 @@ Built for the Unraid community to make Docker template management easier and saf
 
 ---
 
-**Current Version:** 1.5.0  
+**Current Version:** 1.5.5  
 **Unraid Tested:** 6.11+  
 **Status:** ✅ Production Ready  
 **Security:** ✅ All vulnerabilities fixed  
