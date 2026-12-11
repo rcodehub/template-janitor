@@ -76,7 +76,7 @@ First release of the maintained project ([rcodehub/template-janitor](https://git
 
 ### 🧹 Repository
 - Removed: duplicate `env.example` (weak example key), broken `.versionrc`, unneeded `.hadolint.yaml`, duplicate `.github/SECURITY_POLICY.md`, the `branch-protection` workflow (shell-injection risk), the unused Vite/React `package.json` dependencies and the GitHub Pages project site (`pages.yml`, `docs/index.html`).
-- Added `sync-template.yml`: after each publish it copies the Unraid template and icon to `rcodehub/Unraid-CA-Apps` for Community Applications (needs the `CA_REPO_TOKEN` secret).
+- The Unraid template and icon reach `rcodehub/Unraid-CA-Apps` for Community Applications by that repository pulling them from each GitHub release (no tokens or secrets in this repository).
 - Workflows reduced to two (plus the template sync): `ci.yml` (tests, Dockerfile lint, image build with a real-socket smoke test, Trivy scan, plus a weekly image scan) and `publish.yml` (pushes `:latest` on every push to `main`; a `v*` tag also publishes the version tag and a GitHub release). Nothing commits back to the repository, and `requirements.txt` is no longer rewritten automatically.
 - Added `tests/` (pytest), a real `.dockerignore`, pinned the Trivy action.
 - `templates/template-janitor.xml`, compose files, docs and workflows now point at the fork; removed the unimplemented `BACKUP_RETENTION_DAYS` and the ineffective `FLASK_DEBUG` option from the template.

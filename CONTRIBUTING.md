@@ -298,7 +298,7 @@ Releases are automatic. Every push to `main` that changes code runs the **Publis
 2. bumps the patch version (`1.5.5` → `1.5.6`) in `app.py`, `package.json` and the readme badge,
 3. adds a summary of the commit messages since the last release to `CHANGELOG.md` and the Unraid template's changes text, committed as `chore(release): vX.Y.Z`,
 4. tags the release, pushes `ghcr.io/rcodehub/template-janitor:latest` and `:X.Y.Z`, and creates the GitHub release,
-5. copies the template to the Community Applications repo (`sync-template.yml`).
+5. needs nothing more: the Community Applications repo (`rcodehub/Unraid-CA-Apps`) pulls `templates/template-janitor.xml` from the latest GitHub release every 3 hours (see its `apps.json`). No token or secret is involved.
 
 Write clear commit subjects, because they become the changelog. Prefixes group them: `feat:` (Added), `fix:` (Fixed), anything else (Changed). For a minor or major bump run **Actions → Publish → Run workflow** and choose the bump. Changes that only touch docs or tests don't publish.
 

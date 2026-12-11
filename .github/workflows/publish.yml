@@ -6,6 +6,9 @@ name: Publish
 #   3. writes a summary of the commits since the last release into CHANGELOG.md and the
 #      Unraid template, commits that as "chore(release): vX.Y.Z" and tags it
 #   4. builds and pushes ghcr.io/<repo>:latest and :<version>, and creates a GitHub release
+# The GitHub release is what Community Applications uses: rcodehub/Unraid-CA-Apps pulls
+# templates/template-janitor.xml and the icon from the latest release every 3 hours
+# (no token needed here). The template at the release tag already has this version's <Changes>.
 # For a bigger bump run this workflow by hand (Actions -> Publish -> Run workflow) and pick
 # minor or major.
 on:
