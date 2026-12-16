@@ -5,7 +5,9 @@ name: Publish
 #   2. bumps the patch version (1.5.5 -> 1.5.6 ...; the first release uses the version in app.py)
 #   3. writes a summary of the commits since the last release into CHANGELOG.md and the
 #      Unraid template, commits that as "chore(release): vX.Y.Z" and tags it
-#   4. builds and pushes ghcr.io/<repo>:latest and :<version>, and creates a GitHub release
+#   4. builds and pushes ghcr.io/<repo>:latest and :<version>, and creates a GitHub release.
+#      If the secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN exist, the same tags are also
+#      pushed to docker.io/<DOCKERHUB_USERNAME>/<app> (gives Community Applications a Last Update date)
 # The GitHub release is what Community Applications uses: rcodehub/Unraid-CA-Apps pulls
 # templates/template-janitor.xml and the icon from the latest release every 3 hours
 # (no token needed here). The template at the release tag already has this version's <Changes>.
@@ -35,6 +37,10 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    env:
+      # Optional Docker Hub push: only happens when both repository secrets exist.
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     permissions:
       contents: write   # commit the version bump, tag, create the release
       packages: write   # push to ghcr.io
@@ -93,11 +99,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Log in to Docker Hub (optional)
+        if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
+        uses: docker/login-action@v3
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ env.DOCKERHUB_TOKEN }}
+
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: |
+            ghcr.io/${{ github.repository }}
+            ${{ (env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != '') && format('docker.io/{0}/{1}', env.DOCKERHUB_USERNAME, github.event.repository.name) || '' }}
           tags: |
             type=raw,value=latest
             type=raw,value=${{ steps.version.outputs.VERSION }}
