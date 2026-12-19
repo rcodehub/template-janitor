@@ -39,7 +39,7 @@ def test_apply_updates_all_version_files(tmp_path, monkeypatch):
     assert log.index("## [9.9.9] - 2030-01-02") < log.index("## [1.5.5]")
     assert "- New thing" in log and "- Broken thing" in log
     xml = (tmp_path / "templates/template-janitor.xml").read_text()
-    assert xml.index("[b]9.9.9[/b]") < xml.index("[b]1.5.5")
+    assert xml.index("[b]9.9.9[/b]") < xml.index("[b]1.5.")  # newest first; the template keeps only the newest few entries
     import xml.etree.ElementTree as ET
     ET.parse(tmp_path / "templates/template-janitor.xml")           # still valid XML
 
