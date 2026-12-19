@@ -26,7 +26,8 @@ function App() {
   const [dupSelected, setDupSelected] = React.useState([]);
   const [selectedDeleted, setSelectedDeleted] = React.useState([]);
   const [searchTerm, setSearchTerm] = React.useState('');
-  const [filterStatus, setFilterStatus] = React.useState('all'); // all, matched, unmatched
+  const [filterStatus, setFilterStatus] = React.useState('all'); // templates: all, matched, unmatched, ...
+  const [containerFilter, setContainerFilter] = React.useState('all'); // containers: all, running, stopped
   const [sortBy, setSortBy] = React.useState('name'); // name, size, date
   const [editingTemplate, setEditingTemplate] = React.useState(null);
   const [editContent, setEditContent] = React.useState('');
@@ -1088,7 +1089,22 @@ function App() {
   const getFilteredAndSortedContainers = () => {
     let filtered = containers;
 
-    // Apply sorting
+    // Apply search filter
+    if (searchTerm) {
+      const q = searchTerm.toLowerCase();
+      filtered = filtered.filter(c =>
+        (c.name || '').toLowerCase().includes(q) || (c.image || '').toLowerCase().includes(q));
+    }
+
+    // Apply running/stopped filter (anything that is not running counts as stopped)
+    if (containerFilter === 'running') {
+      filtered = filtered.filter(c => c.state === 'running');
+    } else if (containerFilter === 'stopped') {
+      filtered = filtered.filter(c => c.state !== 'running');
+    }
+
+    // Sort a copy so the stored list is never reordered in place
+    filtered = [...filtered];
     filtered.sort((a, b) => {
       let result = 0;
       if (containerSortBy === 'name') {
@@ -2031,8 +2047,8 @@ function App() {
           ),
           React.createElement('div', { className: 'filter-controls' },
             React.createElement('select', {
-              value: filterStatus,
-              onChange: (e) => setFilterStatus(e.target.value),
+              value: containerFilter,
+              onChange: (e) => setContainerFilter(e.target.value),
               className: 'filter-select'
             },
               React.createElement('option', { value: 'all' }, 'All Containers'),
@@ -2059,13 +2075,18 @@ function App() {
                   React.createElement('input', { 
                     type: 'checkbox',
                     onChange: (e) => {
+                      // Only the rows currently shown (respects the search and Running/Stopped filters)
+                      const visible = getFilteredAndSortedContainers().map(c => c.id);
                       if (e.target.checked) {
-                        setSelectedContainers(containers.map(c => c.id));
+                        setSelectedContainers(prev => Array.from(new Set([...prev, ...visible])));
                       } else {
-                        setSelectedContainers([]);
+                        setSelectedContainers(prev => prev.filter(id => !visible.includes(id)));
                       }
                     },
-                    checked: selectedContainers.length === containers.length && containers.length > 0
+                    checked: (() => {
+                      const visible = getFilteredAndSortedContainers();
+                      return visible.length > 0 && visible.every(c => selectedContainers.includes(c.id));
+                    })()
                   })
                 ),
                 React.createElement('th', { 
