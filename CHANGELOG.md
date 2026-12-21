@@ -2,6 +2,11 @@
 
 > **Status: actively maintained.** Template Janitor (formerly Docker Template Manager) is the maintained, working continuation of the project. The last upstream release (v1.4.3) could no longer reach Docker on current Unraid and generated no usable API key; 1.5.5 fixes both and adds safety, security and UI work. Releases and fixes continue here.
 
+## [1.5.15] - 2026-12-21
+
+### Fixed
+- Readable dark-mode theming for empty states and the Plugins warning; template notes explain the new Flash Config path can be added by hand
+
 ## [1.5.14] - 2026-12-21
 
 ### Added
