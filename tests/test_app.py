@@ -1,3 +1,4 @@
+import pytest
 import json
 import os
 
@@ -385,3 +386,66 @@ def test_delete_container_refuses_own_container(client, monkeypatch):
     monkeypatch.setenv("HOSTNAME", "x" * 12)  # the fake containers' id
     r = client.delete("/api/containers/plex?force=true", headers=H)
     assert r.status_code == 409 and FakeContainer.removed == []
+
+
+# ---- plugins tab: removed .plg files and leftover folders --------------------------------------
+PLG = ('<?xml version="1.0"?><!DOCTYPE PLUGIN [<!ENTITY name "{n}"><!ENTITY version "2026.01.01">]>'
+       '<PLUGIN name="&name;" author="someone" version="&version;" support="https://example.com/t"></PLUGIN>')
+
+
+@pytest.fixture()
+def flash(env, tmp_path):
+    app = env[0]
+    root = tmp_path / "flash"
+    (root / "plugins").mkdir(parents=True)
+    (root / "plugins-removed").mkdir()
+    app.FLASH_CONFIG_DIR = str(root)
+    (root / "plugins" / "keep.plg").write_text(PLG.format(n="keep"))
+    (root / "plugins" / "keep").mkdir()
+    (root / "plugins" / "dynamix").mkdir()                   # Unraid's own settings, no .plg anywhere
+    (root / "plugins-removed" / "gone.plg").write_text(PLG.format(n="gone"))
+    (root / "plugins" / "gone").mkdir()
+    (root / "plugins" / "gone" / "settings.cfg").write_text("x=1")
+    (root / "plugins-removed" / "keep.plg").write_text(PLG.format(n="keep"))  # old copy of an installed one
+    app.docker_client = FakeDocker([])
+    return app.app.test_client(), root, env[2]
+
+
+def test_plugins_listing(flash):
+    c, root, _ = flash
+    d = c.get("/api/plugins", headers=H).json
+    assert d["available"] is True
+    assert [p["name"] for p in d["installed"]] == ["keep"] and d["installed"][0]["version"] == "2026.01.01"
+    assert sorted(r["name"] for r in d["removed"]) == ["gone", "keep"]
+    assert {r["name"]: r["reinstalled"] for r in d["removed"]} == {"gone": False, "keep": True}
+    assert [l["name"] for l in d["leftovers"]] == ["gone"]     # not keep (installed), not dynamix (unrelated)
+
+
+def test_plugins_not_mounted(env):
+    app = env[0]
+    app.FLASH_CONFIG_DIR = "/nonexistent"
+    assert app.app.test_client().get("/api/plugins", headers=H).json["available"] is False
+
+
+def test_plugin_delete_never_touches_installed_and_restores(flash):
+    c, root, _ = flash
+    r = c.post("/api/plugins/delete", headers=H, json={
+        "removed": ["gone.plg", "keep.plg", "../x.plg"], "leftovers": ["gone", "keep", "dynamix"]}).json
+    # keep.plg in plugins-removed is a stale copy and may go; the installed keep.plg and folder stay
+    assert sorted(r["deleted"]) == ["gone", "gone.plg", "keep.plg"]
+    assert sorted(x["name"] for x in r["skipped"]) == ["../x.plg", "dynamix", "keep"]
+    assert (root / "plugins" / "keep.plg").exists() and (root / "plugins" / "keep").exists()
+    assert (root / "plugins" / "dynamix").exists()
+    assert not (root / "plugins-removed" / "gone.plg").exists() and not (root / "plugins" / "gone").exists()
+    deleted = c.get("/api/deleted-plugins", headers=H).json
+    ids = [d["id"] for d in deleted if d["name"] in ("gone", "gone.plg")]
+    assert len(ids) == 2
+    out = c.post("/api/deleted-plugins/restore", headers=H, json={"ids": ids}).json
+    assert out["count"] == 2
+    assert (root / "plugins-removed" / "gone.plg").exists() and (root / "plugins" / "gone" / "settings.cfg").exists()
+
+
+def test_plugin_endpoints_need_key(flash):
+    c, _, _ = flash
+    assert c.get("/api/plugins").status_code == 401
+    assert c.post("/api/plugins/delete", json={"removed": ["a.plg"]}).status_code == 401

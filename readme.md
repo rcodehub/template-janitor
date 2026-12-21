@@ -11,6 +11,7 @@ A small web UI for Unraid that finds **unused Docker templates** (`my-*.xml` fil
 ## What it does
 
 - **Finds unused templates** in `/boot/config/plugins/dockerMan/templates-user`. A template counts as used when a container matches its file name or the `<Name>` inside the XML.
+- **Cleans up removed plugins** (optional): the Plugins tab lists old `.plg` files in `plugins-removed` and folders left in `/boot/config/plugins` by plugins you uninstalled. Installed plugins are never touched, and removed items can be restored. Map `/boot/config` to `/flash` to enable it.
 - **Cleans up safely:** the cleanup is a dry run unless you confirm, every deleted template is backed up first, and it refuses to run if Docker can't be reached.
 - **Edits templates:** form or raw XML (validated before saving), clone and rename.
 - **Backs up and restores** templates. Backups are readable and writable by everyone by default, so you can browse them over SMB.

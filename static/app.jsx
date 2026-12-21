@@ -25,6 +25,9 @@ function App() {
   const [dupPlan, setDupPlan] = React.useState(null);
   const [dupSelected, setDupSelected] = React.useState([]);
   const [selectedDeleted, setSelectedDeleted] = React.useState([]);
+  const [plugins, setPlugins] = React.useState({ available: true, installed: [], removed: [], leftovers: [] });
+  const [deletedPlugins, setDeletedPlugins] = React.useState([]);
+  const [selectedPlugins, setSelectedPlugins] = React.useState([]); // 'removed:<file>' or 'leftover:<folder>'
   const [searchTerm, setSearchTerm] = React.useState('');
   const [filterStatus, setFilterStatus] = React.useState('all'); // templates: all, matched, unmatched, ...
   const [containerFilter, setContainerFilter] = React.useState('all'); // containers: all, running, stopped
@@ -118,6 +121,7 @@ function App() {
       fetchContainers();
       fetchBackups();
       fetchDeleted();
+      fetchPlugins();
     }
   }, [apiKey, showApiKeyPrompt, authRequired]);
 
@@ -166,6 +170,89 @@ function App() {
     } catch (error) {
       console.error('Error fetching backups:', error);
     }
+  };
+
+  const fetchPlugins = async () => {
+    try {
+      const [pr, dr] = await Promise.all([
+        fetchWithAuth(`${API_URL}/api/plugins`),
+        fetchWithAuth(`${API_URL}/api/deleted-plugins`)
+      ]);
+      const p = await pr.json();
+      const d = await dr.json();
+      if (p && Array.isArray(p.installed)) setPlugins(p);
+      setDeletedPlugins(Array.isArray(d) ? d : []);
+    } catch (error) {
+      console.error('Error fetching plugins:', error);
+    }
+  };
+
+  // Rows the Plugins tab can clean up: removed .plg files and leftover plugin folders
+  const getPluginRows = () => {
+    const rows = [
+      ...plugins.removed.map(r => ({ key: `removed:${r.filename}`, kind: 'removed', name: r.filename,
+        version: r.version, size: r.size, note: r.reinstalled ? 'Old copy (plugin is installed again)' : 'Removed plugin file' })),
+      ...plugins.leftovers.map(l => ({ key: `leftover:${l.name}`, kind: 'leftover', name: l.name,
+        version: '', size: l.size, note: 'Leftover folder of a removed plugin' }))
+    ];
+    const q = searchTerm.toLowerCase();
+    return q ? rows.filter(r => r.name.toLowerCase().includes(q)) : rows;
+  };
+
+  const formatSize = (bytes) => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${(bytes / 1024).toFixed(1)} KB`;
+
+  const handleDeletePlugins = async () => {
+    const chosen = getPluginRows().filter(r => selectedPlugins.includes(r.key));
+    if (chosen.length === 0) {
+      alert('Nothing selected');
+      return;
+    }
+    if (!window.confirm(`Remove ${chosen.length} item${chosen.length === 1 ? '' : 's'} from the flash drive?\n\n` +
+      chosen.map(r => `  - ${r.name}${r.kind === 'leftover' ? '/ (folder)' : ''}`).join('\n') +
+      `\n\nThey are moved to your backups folder (deleted-plugins) and can be restored from this tab.`)) {
+      return;
+    }
+    setLoading(true);
+    try {
+      const response = await fetchWithAuth(`${API_URL}/api/plugins/delete`, {
+        method: 'POST',
+        body: JSON.stringify({
+          removed: chosen.filter(r => r.kind === 'removed').map(r => r.name),
+          leftovers: chosen.filter(r => r.kind === 'leftover').map(r => r.name)
+        })
+      });
+      const data = await response.json();
+      if (response.ok) {
+        alert(`Removed ${data.count} item(s)` + ((data.skipped || []).length ? `\nSkipped: ${data.skipped.map(s => s.name).join(', ')}` : ''));
+      } else {
+        alert(data.error || 'Failed to remove');
+      }
+    } catch (error) {
+      console.error('Error removing plugin files:', error);
+      alert('Error removing plugin files');
+    }
+    setSelectedPlugins([]);
+    await fetchPlugins();
+    setLoading(false);
+  };
+
+  const handleRestorePlugins = async (ids) => {
+    if (!ids.length) return;
+    setLoading(true);
+    try {
+      const response = await fetchWithAuth(`${API_URL}/api/deleted-plugins/restore`, {
+        method: 'POST',
+        body: JSON.stringify({ ids })
+      });
+      const data = await response.json();
+      const skipped = (data.skipped || []).map(s => `${s.name || s.id}: ${s.reason}`);
+      alert(response.ok ? `Restored ${data.count} item(s)` + (skipped.length ? `\nSkipped: ${skipped.join(', ')}` : '') : (data.error || 'Failed to restore'));
+    } catch (error) {
+      console.error('Error restoring plugin files:', error);
+      alert('Error restoring plugin files');
+    }
+    await fetchPlugins();
+    setLoading(false);
   };
 
   const fetchDeleted = async () => {
@@ -731,7 +818,8 @@ function App() {
       'templates': `Templates (${getFilteredAndSortedTemplates().length}/${templates.length})`,
       'containers': `Containers (${containers.length})`,
       'backups': `Backups (${backups.length})`,
-      'deleted': `Deleted templates (${deletedTemplates.length})`
+      'deleted': `Deleted templates (${deletedTemplates.length})`,
+      'plugins': `Plugins (${plugins.removed.length + plugins.leftovers.length} to clean up)`
     };
     return titles[activeTab] || 'Dashboard';
   };
@@ -1596,6 +1684,13 @@ function App() {
           React.createElement('span', null, 'Backups')
         ),
         React.createElement('div', {
+          className: `nav-item ${activeTab === 'plugins' ? 'active' : ''}`,
+          onClick: () => { setActiveTab('plugins'); fetchPlugins(); setMobileMenuOpen(false); }
+        },
+          React.createElement('i', { className: 'lni lni-package nav-icon' }),
+          React.createElement('span', null, 'Plugins')
+        ),
+        React.createElement('div', {
           className: `nav-item ${activeTab === 'deleted' ? 'active' : ''}`,
           onClick: () => { setActiveTab('deleted'); fetchDeleted(); setMobileMenuOpen(false); }
         },
@@ -2316,6 +2411,104 @@ function App() {
             )
           );
         })()
+      ) : null,
+      activeTab === 'plugins' ? React.createElement('div', { className: 'templates' },
+        React.createElement('p', { style: { color: 'var(--unraid-text-secondary)', margin: '8px 0 12px' } },
+          'Cleans up plugins you already uninstalled: their old .plg files (plugins-removed) and the folders they left in /boot/config/plugins. Installed plugins are never touched. Removed items are moved to your backups folder and can be restored below.'),
+        !plugins.available ? React.createElement('div', { className: 'empty-state' },
+          'The flash drive is not mounted. Add a path mapping from /boot/config on the server to /flash in this container (the template has it as "Flash Config").') :
+        React.createElement(React.Fragment, null,
+          React.createElement('div', { className: 'filter-bar' },
+            React.createElement('div', { className: 'search-box' },
+              React.createElement('input', {
+                type: 'text',
+                placeholder: '🔍 Search plugins...',
+                value: searchTerm,
+                onChange: (e) => setSearchTerm(e.target.value),
+                className: 'search-input'
+              })
+            ),
+            React.createElement('div', { className: 'filter-controls' },
+              React.createElement('button', {
+                className: 'btn btn-danger',
+                onClick: handleDeletePlugins,
+                disabled: loading || selectedPlugins.length === 0
+              }, `Remove selected (${selectedPlugins.length})`)
+            )
+          ),
+          (() => {
+            const rows = getPluginRows();
+            if (rows.length === 0) {
+              return React.createElement('div', { className: 'empty-state' }, 'Nothing to clean up.');
+            }
+            return React.createElement('div', { className: 'table-container' },
+              React.createElement('table', null,
+                React.createElement('thead', null,
+                  React.createElement('tr', null,
+                    React.createElement('th', null,
+                      React.createElement('input', {
+                        type: 'checkbox',
+                        onChange: (e) => {
+                          const visible = rows.map(r => r.key);
+                          setSelectedPlugins(prev => e.target.checked
+                            ? Array.from(new Set([...prev, ...visible]))
+                            : prev.filter(k => !visible.includes(k)));
+                        },
+                        checked: rows.length > 0 && rows.every(r => selectedPlugins.includes(r.key))
+                      })
+                    ),
+                    React.createElement('th', null, 'Name'),
+                    React.createElement('th', null, 'Version'),
+                    React.createElement('th', null, 'Size'),
+                    React.createElement('th', null, 'What it is')
+                  )
+                ),
+                React.createElement('tbody', null,
+                  rows.map(r => React.createElement('tr', { key: r.key },
+                    React.createElement('td', null,
+                      React.createElement('input', {
+                        type: 'checkbox',
+                        checked: selectedPlugins.includes(r.key),
+                        onChange: () => setSelectedPlugins(prev => prev.includes(r.key) ? prev.filter(k => k !== r.key) : [...prev, r.key])
+                      })
+                    ),
+                    React.createElement('td', null, r.kind === 'leftover' ? `${r.name}/` : r.name),
+                    React.createElement('td', null, r.version || '-'),
+                    React.createElement('td', null, formatSize(r.size)),
+                    React.createElement('td', null, r.note)
+                  ))
+                )
+              )
+            );
+          })(),
+          React.createElement('h3', { style: { margin: '24px 0 8px' } }, `Installed plugins (${plugins.installed.length}) - not touched`),
+          React.createElement('div', { style: { color: 'var(--unraid-text-secondary)' } },
+            plugins.installed.length ? plugins.installed.map(p => p.name + (p.version ? ` ${p.version}` : '')).join(', ') : 'None found'),
+          deletedPlugins.length > 0 && React.createElement(React.Fragment, null,
+            React.createElement('h3', { style: { margin: '24px 0 8px' } }, `Deleted from this tab (${deletedPlugins.length})`),
+            React.createElement('div', { className: 'table-container' },
+              React.createElement('table', null,
+                React.createElement('tbody', null,
+                  deletedPlugins.map(d => React.createElement('tr', { key: d.id },
+                    React.createElement('td', null, d.kind === 'leftover' ? `${d.name}/` : d.name),
+                    React.createElement('td', null, new Date(d.deleted_at).toLocaleString()),
+                    React.createElement('td', null, formatSize(d.size)),
+                    React.createElement('td', null,
+                      d.exists
+                        ? React.createElement('span', { className: 'status-badge status-unused' }, 'Name in use')
+                        : React.createElement('span', { className: 'status-badge status-matched' }, 'Can restore')),
+                    React.createElement('td', null,
+                      React.createElement('button', {
+                        className: 'btn btn-primary btn-small',
+                        onClick: () => handleRestorePlugins([d.id]),
+                        disabled: loading || d.exists
+                      }, 'Restore'))
+                  ))
+                )
+              )
+            )
+          )
+        )
       ) : null,
       activeTab === 'backups' ? React.createElement('div', { className: 'backups' },
         // No section header - actions moved to top bar

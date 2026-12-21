@@ -1374,6 +1374,204 @@ def restore_deleted_templates():
     return jsonify({'success': True, 'restored': restored, 'skipped': skipped, 'count': len(restored)})
 
 
+# ---- Plugins: removed .plg files and leftover plugin folders on the flash drive ---------------
+# Unraid keeps installed plugins as /boot/config/plugins/<name>.plg (settings and files live in
+# /boot/config/plugins/<name>/). Uninstalling moves the .plg to /boot/config/plugins-removed/ and
+# usually leaves the folder behind. Mount /boot/config at FLASH_CONFIG_DIR (default /flash).
+FLASH_CONFIG_DIR = os.getenv('FLASH_CONFIG_DIR', '/flash')
+_PLUGIN_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+
+
+def _plugins_dir():
+    return os.path.join(FLASH_CONFIG_DIR, 'plugins')
+
+
+def _removed_dir():
+    return os.path.join(FLASH_CONFIG_DIR, 'plugins-removed')
+
+
+def _plugins_available():
+    return os.path.isdir(_plugins_dir())
+
+
+def _dir_size(path):
+    total = 0
+    for dirpath, _dirs, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(dirpath, f))
+            except OSError:
+                pass
+    return total
+
+
+def _read_plg_info(path):
+    """Version/author/support link from a .plg file (XML with optional DOCTYPE entities)."""
+    info = {'version': '', 'author': '', 'support': ''}
+    try:
+        with open(path, 'r', encoding='utf-8', errors='replace') as f:
+            head = f.read(65536)
+    except OSError:
+        return info
+    entities = dict(re.findall(r'<!ENTITY\s+([A-Za-z0-9_.-]+)\s+"([^"]*)"', head))
+    tag = re.search(r'<PLUGIN\b([^>]*)>', head, re.S)
+    if not tag:
+        return info
+    for key in info:
+        m = re.search(rf'\b{key}\s*=\s*"([^"]*)"', tag.group(1))
+        if m:
+            value = m.group(1)
+            ref = re.fullmatch(r'&([A-Za-z0-9_.-]+);', value.strip())
+            if ref:
+                value = entities.get(ref.group(1), '')
+            info[key] = value[:200]
+    return info
+
+
+def scan_plugins():
+    """Installed plugins, removed .plg files, and leftover folders of removed plugins."""
+    plugins, removed_dir = _plugins_dir(), _removed_dir()
+    installed, removed, leftovers = [], [], []
+    names = os.listdir(plugins) if os.path.isdir(plugins) else []
+    installed_stems = set()
+    for n in sorted(names, key=str.lower):
+        p = os.path.join(plugins, n)
+        if n.lower().endswith('.plg') and os.path.isfile(p) and _PLUGIN_NAME.match(n):
+            stem = n[:-4]
+            installed_stems.add(stem.lower())
+            installed.append(dict(name=stem, filename=n, **_read_plg_info(p)))
+    removed_stems = set()
+    for n in sorted(os.listdir(removed_dir) if os.path.isdir(removed_dir) else [], key=str.lower):
+        p = os.path.join(removed_dir, n)
+        if n.lower().endswith('.plg') and os.path.isfile(p) and _PLUGIN_NAME.match(n):
+            stem = n[:-4]
+            removed_stems.add(stem.lower())
+            removed.append(dict(name=stem, filename=n, size=os.path.getsize(p),
+                                modified=datetime.fromtimestamp(os.path.getmtime(p)).isoformat(),
+                                reinstalled=stem.lower() in installed_stems,
+                                **_read_plg_info(p)))
+    # A folder is only a leftover when a removed plugin of the same name exists and no installed
+    # one does, so settings folders that belong to Unraid itself (e.g. dynamix) are never offered.
+    for n in sorted(names, key=str.lower):
+        p = os.path.join(plugins, n)
+        if os.path.isdir(p) and not os.path.islink(p) and _PLUGIN_NAME.match(n) \
+                and n.lower() in removed_stems and n.lower() not in installed_stems:
+            leftovers.append({'name': n, 'size': _dir_size(p)})
+    return installed, removed, leftovers
+
+
+@app.route('/api/plugins', methods=['GET'])
+@require_api_key
+def get_plugins():
+    if not _plugins_available():
+        return jsonify({'available': False, 'installed': [], 'removed': [], 'leftovers': []})
+    installed, removed, leftovers = scan_plugins()
+    return jsonify({'available': True, 'installed': installed, 'removed': removed, 'leftovers': leftovers})
+
+
+@app.route('/api/plugins/delete', methods=['POST'])
+@require_api_key
+def delete_plugin_files():
+    """Move removed .plg files and leftover folders to BACKUP_DIR/deleted-plugins/ (restorable).
+    Body: {"removed": ["name.plg"], "leftovers": ["name"]}. Installed plugins are never touched."""
+    data = request.get_json(silent=True) or {}
+    want_removed, want_left = data.get('removed') or [], data.get('leftovers') or []
+    if not isinstance(want_removed, list) or not isinstance(want_left, list) \
+            or not (want_removed or want_left) \
+            or not all(isinstance(x, str) for x in want_removed + want_left):
+        return jsonify({'error': 'removed and leftovers must be lists with at least one entry'}), 400
+    if not _plugins_available():
+        return jsonify({'error': 'Flash config folder is not mounted'}), 503
+    # Re-check what is allowed right now, so nothing installed can be removed
+    _installed, removed, leftovers = scan_plugins()
+    ok_removed = {r['filename'] for r in removed}
+    ok_left = {l['name'] for l in leftovers}
+    stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+    done, skipped = [], []
+    jobs = [('removed', n, os.path.join(_removed_dir(), n)) for n in want_removed if n in ok_removed] + \
+           [('leftover', n, os.path.join(_plugins_dir(), n)) for n in want_left if n in ok_left]
+    for n in want_removed:
+        if n not in ok_removed:
+            skipped.append({'name': n, 'reason': 'not a removed plugin'})
+    for n in want_left:
+        if n not in ok_left:
+            skipped.append({'name': n, 'reason': 'not a leftover folder'})
+    for kind, name, src in jobs:
+        dest_dir = os.path.join(BACKUP_DIR, 'deleted-plugins', stamp, kind)
+        try:
+            os.makedirs(dest_dir, exist_ok=True)
+            shutil.move(src, os.path.join(dest_dir, name))
+            done.append(name)
+        except Exception as e:
+            print(f"Error removing plugin file {name}: {e}")
+            skipped.append({'name': name, 'reason': 'error'})
+    relax_permissions(os.path.join(BACKUP_DIR, 'deleted-plugins'))
+    return jsonify({'success': True, 'deleted': done, 'skipped': skipped, 'count': len(done)})
+
+
+def list_deleted_plugins():
+    base = os.path.join(BACKUP_DIR, 'deleted-plugins')
+    found = []
+    for stamp in sorted(os.listdir(base) if os.path.isdir(base) else [], reverse=True):
+        for kind in ('removed', 'leftover'):
+            kdir = os.path.join(base, stamp, kind)
+            for name in sorted(os.listdir(kdir) if os.path.isdir(kdir) else []):
+                p = os.path.join(kdir, name)
+                if not _PLUGIN_NAME.match(name):
+                    continue
+                try:
+                    when = datetime.strptime(stamp, '%Y%m%d-%H%M%S').isoformat()
+                except ValueError:
+                    when = datetime.fromtimestamp(os.path.getmtime(p)).isoformat()
+                target = os.path.join(_removed_dir() if kind == 'removed' else _plugins_dir(), name)
+                found.append({'id': f'{stamp}/{kind}/{name}', 'name': name, 'kind': kind,
+                              'deleted_at': when,
+                              'size': _dir_size(p) if os.path.isdir(p) else os.path.getsize(p),
+                              'exists': os.path.exists(target)})
+    return found
+
+
+@app.route('/api/deleted-plugins', methods=['GET'])
+@require_api_key
+def get_deleted_plugins():
+    return jsonify(list_deleted_plugins())
+
+
+@app.route('/api/deleted-plugins/restore', methods=['POST'])
+@require_api_key
+def restore_deleted_plugins():
+    """Put deleted plugin files back where they were. Body: {"ids": [...]}. Existing files are kept."""
+    data = request.get_json(silent=True) or {}
+    ids = data.get('ids')
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
+        return jsonify({'error': 'ids must be a non-empty list'}), 400
+    if not _plugins_available():
+        return jsonify({'error': 'Flash config folder is not mounted'}), 503
+    known = {d['id']: d for d in list_deleted_plugins()}
+    restored, skipped = [], []
+    for rid in ids:
+        entry = known.get(rid)
+        if not entry:
+            skipped.append({'id': rid, 'reason': 'not found'})
+            continue
+        src = safe_path_join(os.path.join(BACKUP_DIR, 'deleted-plugins'), rid)
+        dest_dir = _removed_dir() if entry['kind'] == 'removed' else _plugins_dir()
+        dest = os.path.join(dest_dir, entry['name'])
+        if src is None or not os.path.exists(src):
+            skipped.append({'id': rid, 'reason': 'not found'})
+        elif os.path.exists(dest):
+            skipped.append({'id': rid, 'name': entry['name'], 'reason': 'exists'})
+        else:
+            try:
+                os.makedirs(dest_dir, exist_ok=True)
+                shutil.move(src, dest)
+                restored.append(entry['name'])
+            except Exception as e:
+                print(f"Error restoring {rid}: {e}")
+                skipped.append({'id': rid, 'name': entry['name'], 'reason': 'error'})
+    return jsonify({'success': True, 'restored': restored, 'skipped': skipped, 'count': len(restored)})
+
+
 @app.route('/api/backups', methods=['GET'])
 @require_api_key
 def list_backups():
