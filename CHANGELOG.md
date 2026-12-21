@@ -1,6 +1,6 @@
 # Changelog
 
-> **Status: actively maintained.** Template Janitor (formerly Docker Template Manager) is the maintained, working continuation of the project. The last upstream release (v1.4.3) could no longer reach Docker on current Unraid and generated no usable API key; 1.5.5 fixes both and adds safety, security and UI work. Releases and fixes continue here.
+> **Status: actively maintained.** TemplateJanitor (formerly Docker Template Manager) is the maintained, working continuation of the project. The last upstream release (v1.4.3) could no longer reach Docker on current Unraid and generated no usable API key; 1.5.5 fixes both and adds safety, security and UI work. Releases and fixes continue here.
 
 ## [1.5.15] - 2026-12-21
 

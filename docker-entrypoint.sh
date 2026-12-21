@@ -6,7 +6,7 @@ export TEMPLATE_DIR="${TEMPLATE_DIR:-/templates}"
 export BACKUP_DIR="${BACKUP_DIR:-/backups}"
 export CONFIG_DIR="${CONFIG_DIR:-/config}"
 
-echo "Template Janitor Starting..."
+echo "TemplateJanitor Starting..."
 echo "Template Directory: $TEMPLATE_DIR"
 echo "Backup Directory: $BACKUP_DIR"
 echo "Config Directory: $CONFIG_DIR"

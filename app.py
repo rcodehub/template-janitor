@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Template Janitor - Backend API
+TemplateJanitor - Backend API
 Flask application for managing Unraid Docker templates
 """
 
@@ -1174,7 +1174,7 @@ def delete_container(container_name):
         # Never remove the container this app itself runs in
         own = os.environ.get('HOSTNAME', '')
         if own and (container.id.startswith(own) or own.startswith(container.id[:12])):
-            return jsonify({'error': 'Template Janitor cannot remove its own container'}), 409
+            return jsonify({'error': 'TemplateJanitor cannot remove its own container'}), 409
         state = container.attrs.get('State', {}).get('Status', container.status)
         if state == 'running' and not force:
             return jsonify({'error': 'Container is running; stop it first or confirm the forced removal'}), 409

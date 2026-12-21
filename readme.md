@@ -1,4 +1,4 @@
-# Template Janitor for Unraid
+# TemplateJanitor for Unraid
 
 ![Version](https://img.shields.io/badge/version-1.5.15-blue.svg)
 ![Unraid](https://img.shields.io/badge/Unraid-Compatible-orange.svg)
@@ -6,7 +6,7 @@
 
 A small web UI for Unraid that finds **unused Docker templates** (`my-*.xml` files with no matching container), cleans them up safely, and lets you manage the rest. Maintained fork of [Qballjos/docker-template-manager](https://github.com/Qballjos/docker-template-manager).
 
-> **Good to know:** this is essentially a friendly front end for removing unused templates. You can do the same from the **Previous Apps** tab in Unraid's Community Applications (it lists templates of containers you've removed, and you can delete them there). Template Janitor does it in one clean view, matches by the `<Name>` inside the XML too, backs up before deleting, and adds template editing, cloning and container controls.
+> **Good to know:** this is essentially a friendly front end for removing unused templates. You can do the same from the **Previous Apps** tab in Unraid's Community Applications (it lists templates of containers you've removed, and you can delete them there). TemplateJanitor does it in one clean view, matches by the `<Name>` inside the XML too, backs up before deleting, and adds template editing, cloning and container controls.
 
 ## What it does
 
@@ -24,7 +24,7 @@ A small web UI for Unraid that finds **unused Docker templates** (`my-*.xml` fil
 
 1. **Docker** tab → **Add Container** → in the *Template* field paste
    `https://raw.githubusercontent.com/rcodehub/template-janitor/main/templates/template-janitor.xml`
-   (or copy `templates/template-janitor.xml` to `/boot/config/plugins/dockerMan/templates-user/my-template-janitor.xml`).
+   (or copy `templates/template-janitor.xml` to `/boot/config/plugins/dockerMan/templates-user/my-TemplateJanitor.xml`).
 2. Leave the default paths, leave **API Key** empty (or type a password) → **Apply**.
 3. Click **WebUI** and log in. If you left the key empty, it's printed in the container log (Docker tab → container icon → **Logs**) and saved to `appdata/template-janitor/config/api_key`.
 

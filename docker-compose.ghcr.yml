@@ -1,4 +1,4 @@
-# Template Janitor - prebuilt image from GitHub Container Registry
+# TemplateJanitor - prebuilt image from GitHub Container Registry
 #
 # Usage:  docker compose -f docker-compose.ghcr.yml up -d
 # Optional: cp .env.example .env  (API_KEY blank = auto-generated, see container log)

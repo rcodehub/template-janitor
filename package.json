@@ -1,7 +1,7 @@
 {
   "name": "template-janitor",
   "version": "1.5.15",
-  "description": "Template Janitor for Unraid",
+  "description": "TemplateJanitor for Unraid",
   "private": true,
   "license": "MIT",
   "author": "rcodehub",

@@ -1,6 +1,6 @@
-# Contributing to Template Janitor
+# Contributing to TemplateJanitor
 
-Thank you for your interest in contributing to Template Janitor! This guide will help you get started with development and understand our contribution process.
+Thank you for your interest in contributing to TemplateJanitor! This guide will help you get started with development and understand our contribution process.
 
 ## 📋 Table of Contents
 
@@ -358,4 +358,4 @@ Contributors will be recognized in:
 - **Release notes** for significant contributions
 - **GitHub contributors** page
 
-Thank you for contributing to Template Janitor! 🎉
+Thank you for contributing to TemplateJanitor! 🎉
