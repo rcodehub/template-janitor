@@ -53,7 +53,7 @@ jobs:
 
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
+          python-version: '3.13'
 
       - name: Run the tests
         run: |
@@ -126,6 +126,7 @@ jobs:
         with:
           context: .
           push: true
+          pull: true   # always take the newest base image (its security fixes)
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha

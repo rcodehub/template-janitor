@@ -1,5 +1,6 @@
 # TemplateJanitor
-FROM python:3.12-slim-bookworm
+# Debian 13 (trixie) base: newer system packages than bookworm, so fewer known vulnerabilities
+FROM python:3.13-slim-trixie
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -8,9 +9,14 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# Install dependencies first for better layer caching
+# Install dependencies first for better layer caching. pip itself is upgraded for the install and then
+# removed together with setuptools/wheel: the running app never needs them, and they were the source
+# of several scanner findings (pip CVEs in the base image's bundled pip).
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+RUN pip install --upgrade pip==26.3.1 \
+ && pip install -r requirements.txt \
+ && pip uninstall -y pip setuptools wheel \
+ && rm -rf /root/.cache
 
 # Application files
 COPY app.py .
