@@ -388,37 +388,52 @@ def test_delete_container_refuses_own_container(client, monkeypatch):
     assert r.status_code == 409 and FakeContainer.removed == []
 
 
-# ---- plugins tab: removed .plg files and leftover folders --------------------------------------
+# ---- plugins tab: removed .plg files, leftovers, folders a removed plugin points at ------------
 PLG = ('<?xml version="1.0"?><!DOCTYPE PLUGIN [<!ENTITY name "{n}"><!ENTITY version "2026.01.01">]>'
-       '<PLUGIN name="&name;" author="someone" version="&version;" support="https://example.com/t"></PLUGIN>')
+       '<PLUGIN name="&name;" author="someone" version="&version;" support="https://example.com/t">'
+       '<FILE Run="/bin/bash"><INLINE>DATA="/boot/config/plugins/&name;"\n{extra}</INLINE></FILE></PLUGIN>')
 
 
 @pytest.fixture()
 def flash(env, tmp_path):
     app = env[0]
     root = tmp_path / "flash"
-    (root / "plugins").mkdir(parents=True)
-    (root / "plugins-removed").mkdir()
+    for d in ("plugins", "plugins-removed", "plugins-error", "borg-backup/secrets", "shared-data",
+              "plugins/keep", "plugins/gone", "plugins/dynamix", "plugins/mystery", "plugins/disklocation"):
+        (root / d).mkdir(parents=True)
     app.FLASH_CONFIG_DIR = str(root)
-    (root / "plugins" / "keep.plg").write_text(PLG.format(n="keep"))
-    (root / "plugins" / "keep").mkdir()
-    (root / "plugins" / "dynamix").mkdir()                   # Unraid's own settings, no .plg anywhere
-    (root / "plugins-removed" / "gone.plg").write_text(PLG.format(n="gone"))
-    (root / "plugins" / "gone").mkdir()
+    (root / "plugins" / "keep.plg").write_text(PLG.format(n="keep", extra="/boot/config/shared-data"))
+    (root / "plugins" / "disklocation-master.plg").write_text(PLG.format(n="disklocation-master", extra="/boot/config/plugins/disklocation"))
+    (root / "plugins-removed" / "gone.plg").write_text(PLG.format(n="gone", extra="/boot/config/ssh"))
+    (root / "plugins-removed" / "keep.plg").write_text(PLG.format(n="keep", extra=""))  # old copy of an installed one
+    (root / "plugins-removed" / "borg-backup-ui.plg").write_text(
+        PLG.format(n="borg-backup-ui", extra='BORG_BASE="/boot/config/borg-backup"\n/boot/config/shared-data'))
+    (root / "plugins-error" / "broken.plg").write_text(PLG.format(n="broken", extra=""))
     (root / "plugins" / "gone" / "settings.cfg").write_text("x=1")
-    (root / "plugins-removed" / "keep.plg").write_text(PLG.format(n="keep"))  # old copy of an installed one
+    (root / "borg-backup" / "secrets" / "key").write_text("secret")
     app.docker_client = FakeDocker([])
     return app.app.test_client(), root, env[2]
+
+
+def _items(*pairs):
+    return [{"kind": k, "name": n} for k, n in pairs]
 
 
 def test_plugins_listing(flash):
     c, root, _ = flash
     d = c.get("/api/plugins", headers=H).json
     assert d["available"] is True
-    assert [p["name"] for p in d["installed"]] == ["keep"] and d["installed"][0]["version"] == "2026.01.01"
-    assert sorted(r["name"] for r in d["removed"]) == ["gone", "keep"]
-    assert {r["name"]: r["reinstalled"] for r in d["removed"]} == {"gone": False, "keep": True}
-    assert [l["name"] for l in d["leftovers"]] == ["gone"]     # not keep (installed), not dynamix (unrelated)
+    assert sorted(p["name"] for p in d["installed"]) == ["disklocation-master", "keep"]
+    assert d["installed"][0]["version"] == "2026.01.01"
+    assert {r["name"]: r["reinstalled"] for r in d["removed"]} == {"borg-backup-ui.plg": False, "gone.plg": False, "keep.plg": True}
+    assert [e["name"] for e in d["errors"]] == ["broken.plg"]
+    assert [l["name"] for l in d["leftovers"]] == ["gone"]
+    # the removed borg plugin keeps its data outside plugins/; ssh is protected and shared-data is
+    # used by an installed plugin, so only borg-backup is offered
+    assert [r["name"] for r in d["related"]] == ["borg-backup"] and d["related"][0]["because"] == "borg-backup-ui.plg"
+    # dynamix is Unraid's own, disklocation is used by an installed plugin, mystery is unexplained
+    assert [u["name"] for u in d["unknown"]] == ["mystery"]
+    assert "modified" in d["unknown"][0] and "files" in d["unknown"][0]
 
 
 def test_plugins_not_mounted(env):
@@ -427,25 +442,45 @@ def test_plugins_not_mounted(env):
     assert app.app.test_client().get("/api/plugins", headers=H).json["available"] is False
 
 
-def test_plugin_delete_never_touches_installed_and_restores(flash):
+def test_plugin_delete_safe_items_and_restore(flash):
     c, root, _ = flash
-    r = c.post("/api/plugins/delete", headers=H, json={
-        "removed": ["gone.plg", "keep.plg", "../x.plg"], "leftovers": ["gone", "keep", "dynamix"]}).json
-    # keep.plg in plugins-removed is a stale copy and may go; the installed keep.plg and folder stay
-    assert sorted(r["deleted"]) == ["gone", "gone.plg", "keep.plg"]
+    r = c.post("/api/plugins/delete", headers=H, json={"items": _items(
+        ("removed", "gone.plg"), ("leftover", "gone"), ("error", "broken.plg"),
+        ("leftover", "keep"), ("removed", "../x.plg"), ("leftover", "dynamix"))}).json
+    assert sorted(r["deleted"]) == ["broken.plg", "gone", "gone.plg"]
     assert sorted(x["name"] for x in r["skipped"]) == ["../x.plg", "dynamix", "keep"]
     assert (root / "plugins" / "keep.plg").exists() and (root / "plugins" / "keep").exists()
     assert (root / "plugins" / "dynamix").exists()
     assert not (root / "plugins-removed" / "gone.plg").exists() and not (root / "plugins" / "gone").exists()
-    deleted = c.get("/api/deleted-plugins", headers=H).json
-    ids = [d["id"] for d in deleted if d["name"] in ("gone", "gone.plg")]
-    assert len(ids) == 2
-    out = c.post("/api/deleted-plugins/restore", headers=H, json={"ids": ids}).json
-    assert out["count"] == 2
+    ids = [d["id"] for d in c.get("/api/deleted-plugins", headers=H).json]
+    assert len(ids) == 3
+    assert c.post("/api/deleted-plugins/restore", headers=H, json={"ids": ids}).json["count"] == 3
     assert (root / "plugins-removed" / "gone.plg").exists() and (root / "plugins" / "gone" / "settings.cfg").exists()
+    assert (root / "plugins-error" / "broken.plg").exists()
+
+
+def test_plugin_review_items_need_confirmation(flash):
+    c, root, _ = flash
+    body = {"items": _items(("related", "borg-backup"), ("unknown", "mystery"))}
+    r = c.post("/api/plugins/delete", headers=H, json=body).json
+    assert r["deleted"] == [] and {x["reason"] for x in r["skipped"]} == {"needs confirmation"}
+    assert (root / "borg-backup" / "secrets" / "key").exists()
+    r = c.post("/api/plugins/delete", headers=H, json={**body, "confirmed_review": True}).json
+    assert sorted(r["deleted"]) == ["borg-backup", "mystery"] and not (root / "borg-backup").exists()
+    ids = [d["id"] for d in c.get("/api/deleted-plugins", headers=H).json]
+    assert c.post("/api/deleted-plugins/restore", headers=H, json={"ids": ids}).json["count"] == 2
+    assert (root / "borg-backup" / "secrets" / "key").exists()
+
+
+def test_plugin_delete_never_offers_protected_or_arbitrary(flash):
+    c, root, _ = flash
+    r = c.post("/api/plugins/delete", headers=H, json={"confirmed_review": True, "items": _items(
+        ("related", "ssh"), ("related", "shared-data"), ("unknown", "disklocation"), ("unknown", "dynamix"),
+        ("related", "plugins"), ("related", "../etc"))}).json
+    assert r["deleted"] == [] and (root / "plugins" / "dynamix").exists() and (root / "plugins" / "disklocation").exists()
 
 
 def test_plugin_endpoints_need_key(flash):
     c, _, _ = flash
     assert c.get("/api/plugins").status_code == 401
-    assert c.post("/api/plugins/delete", json={"removed": ["a.plg"]}).status_code == 401
+    assert c.post("/api/plugins/delete", json={"items": []}).status_code == 401

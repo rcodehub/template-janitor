@@ -25,7 +25,7 @@ function App() {
   const [dupPlan, setDupPlan] = React.useState(null);
   const [dupSelected, setDupSelected] = React.useState([]);
   const [selectedDeleted, setSelectedDeleted] = React.useState([]);
-  const [plugins, setPlugins] = React.useState({ available: true, installed: [], removed: [], leftovers: [] });
+  const [plugins, setPlugins] = React.useState({ available: true, installed: [], removed: [], errors: [], leftovers: [], related: [], unknown: [] });
   const [deletedPlugins, setDeletedPlugins] = React.useState([]);
   const [selectedPlugins, setSelectedPlugins] = React.useState([]); // 'removed:<file>' or 'leftover:<folder>'
   const [searchTerm, setSearchTerm] = React.useState('');
@@ -187,14 +187,25 @@ function App() {
     }
   };
 
-  // Rows the Plugins tab can clean up: removed .plg files and leftover plugin folders
-  const getPluginRows = () => {
+  // Rows the Plugins tab can clean up. 'safe' = removed/failed plugin files and same-named leftovers;
+  // 'review' = folders a removed plugin points at, or that nothing explains (must be checked by hand).
+  const PLUGIN_NOTES = {
+    removed: (r) => r.reinstalled ? 'Old copy: this plugin is installed again' : 'Install file of a plugin you uninstalled',
+    error: () => 'Install file of a plugin that failed to install',
+    leftover: (r) => `Folder of the removed plugin ${r.because}`,
+    related: (r) => `Used by the removed plugin ${r.because} - may hold its settings, keys or backups`,
+    unknown: () => 'No installed or removed plugin explains this folder'
+  };
+  const getPluginRows = (tier) => {
+    const make = (kind, list) => list.map(r => ({
+      key: `${kind}:${r.name}`, kind, name: r.name, tier: (kind === 'related' || kind === 'unknown') ? 'review' : 'safe',
+      isFolder: !(kind === 'removed' || kind === 'error'), version: r.version || '',
+      size: r.size, files: r.files, modified: r.modified, note: PLUGIN_NOTES[kind](r)
+    }));
     const rows = [
-      ...plugins.removed.map(r => ({ key: `removed:${r.filename}`, kind: 'removed', name: r.filename,
-        version: r.version, size: r.size, note: r.reinstalled ? 'Old copy (plugin is installed again)' : 'Removed plugin file' })),
-      ...plugins.leftovers.map(l => ({ key: `leftover:${l.name}`, kind: 'leftover', name: l.name,
-        version: '', size: l.size, note: 'Leftover folder of a removed plugin' }))
-    ];
+      ...make('removed', plugins.removed), ...make('error', plugins.errors || []), ...make('leftover', plugins.leftovers),
+      ...make('related', plugins.related || []), ...make('unknown', plugins.unknown || [])
+    ].filter(r => !tier || r.tier === tier);
     const q = searchTerm.toLowerCase();
     return q ? rows.filter(r => r.name.toLowerCase().includes(q)) : rows;
   };
@@ -207,23 +218,29 @@ function App() {
       alert('Nothing selected');
       return;
     }
-    if (!window.confirm(`Remove ${chosen.length} item${chosen.length === 1 ? '' : 's'} from the flash drive?\n\n` +
-      chosen.map(r => `  - ${r.name}${r.kind === 'leftover' ? '/ (folder)' : ''}`).join('\n') +
-      `\n\nThey are moved to your backups folder (deleted-plugins) and can be restored from this tab.`)) {
+    const review = chosen.filter(r => r.tier === 'review');
+    const lines = chosen.map(r => `  - ${r.name}${r.isFolder ? '/ (folder)' : ''}${r.tier === 'review' ? '   <-- CHECK FIRST' : ''}`).join('\n');
+    if (!window.confirm(`Remove ${chosen.length} item${chosen.length === 1 ? '' : 's'} from the flash drive?\n\n${lines}\n\n` +
+      `They are moved to your backups folder (deleted-plugins) and can be restored from this tab, but a plugin that is still using one may stop working until you do.`)) {
       return;
+    }
+    if (review.length > 0) {
+      const typed = window.prompt(
+        `${review.length} of these are NOT confirmed to be unused. They may hold settings, keys, passwords or backup data that an installed plugin or you still need (for example a backup tool's repository keys).\n\n` +
+        `Only continue if you are sure. Type DELETE to confirm.`);
+      if (typed !== 'DELETE') {
+        return;
+      }
     }
     setLoading(true);
     try {
       const response = await fetchWithAuth(`${API_URL}/api/plugins/delete`, {
         method: 'POST',
-        body: JSON.stringify({
-          removed: chosen.filter(r => r.kind === 'removed').map(r => r.name),
-          leftovers: chosen.filter(r => r.kind === 'leftover').map(r => r.name)
-        })
+        body: JSON.stringify({ items: chosen.map(r => ({ kind: r.kind, name: r.name })), confirmed_review: review.length > 0 })
       });
       const data = await response.json();
       if (response.ok) {
-        alert(`Removed ${data.count} item(s)` + ((data.skipped || []).length ? `\nSkipped: ${data.skipped.map(s => s.name).join(', ')}` : ''));
+        alert(`Removed ${data.count} item(s)` + ((data.skipped || []).length ? `\nSkipped: ${data.skipped.map(s => `${s.name} (${s.reason})`).join(', ')}` : ''));
       } else {
         alert(data.error || 'Failed to remove');
       }
@@ -819,7 +836,7 @@ function App() {
       'containers': `Containers (${containers.length})`,
       'backups': `Backups (${backups.length})`,
       'deleted': `Deleted templates (${deletedTemplates.length})`,
-      'plugins': `Plugins (${plugins.removed.length + plugins.leftovers.length} to clean up)`
+      'plugins': `Plugins (${getPluginRows().length} listed)`
     };
     return titles[activeTab] || 'Dashboard';
   };
@@ -2413,8 +2430,11 @@ function App() {
         })()
       ) : null,
       activeTab === 'plugins' ? React.createElement('div', { className: 'templates' },
-        React.createElement('p', { style: { color: 'var(--unraid-text-secondary)', margin: '8px 0 12px' } },
-          'Cleans up plugins you already uninstalled: their old .plg files (plugins-removed) and the folders they left in /boot/config/plugins. Installed plugins are never touched. Removed items are moved to your backups folder and can be restored below.'),
+        React.createElement('div', { style: { border: '1px solid #e0a030', background: 'rgba(224,160,48,0.12)', borderRadius: '8px', padding: '12px 14px', margin: '8px 0 14px' } },
+          React.createElement('strong', null, 'Be careful - deleting the wrong thing can break a plugin or lose data.'),
+          React.createElement('div', { style: { marginTop: '6px' } },
+            'Only remove something when you are sure it is not used. Plugin settings, backup repositories, encryption keys and passwords can live in these folders and are not recoverable if they are lost without a copy. ' +
+            'Everything removed here is moved to your backups folder (deleted-plugins) and can be restored below, but keep your own backup of the flash drive too.')),
         !plugins.available ? React.createElement('div', { className: 'empty-state' },
           'The flash drive is not mounted. Add a path mapping from /boot/config on the server to /flash in this container (the template has it as "Flash Config").') :
         React.createElement(React.Fragment, null,
@@ -2436,51 +2456,58 @@ function App() {
               }, `Remove selected (${selectedPlugins.length})`)
             )
           ),
-          (() => {
-            const rows = getPluginRows();
-            if (rows.length === 0) {
-              return React.createElement('div', { className: 'empty-state' }, 'Nothing to clean up.');
-            }
-            return React.createElement('div', { className: 'table-container' },
-              React.createElement('table', null,
-                React.createElement('thead', null,
-                  React.createElement('tr', null,
-                    React.createElement('th', null,
-                      React.createElement('input', {
-                        type: 'checkbox',
-                        onChange: (e) => {
-                          const visible = rows.map(r => r.key);
-                          setSelectedPlugins(prev => e.target.checked
-                            ? Array.from(new Set([...prev, ...visible]))
-                            : prev.filter(k => !visible.includes(k)));
-                        },
-                        checked: rows.length > 0 && rows.every(r => selectedPlugins.includes(r.key))
-                      })
-                    ),
-                    React.createElement('th', null, 'Name'),
-                    React.createElement('th', null, 'Version'),
-                    React.createElement('th', null, 'Size'),
-                    React.createElement('th', null, 'What it is')
+          [
+            { tier: 'safe', title: 'Left behind by plugins you uninstalled',
+              text: 'Old install files and folders that carry a removed plugin\'s own name. Usually safe, but check "old copy" rows: they are the last version you had if you want to roll back.' },
+            { tier: 'review', title: 'Check before deleting',
+              text: 'Not confirmed to be unused. Look at "Last changed": a folder changed recently is probably in use. Nothing here is selected for you.' }
+          ].map(section => {
+            const rows = getPluginRows(section.tier);
+            return React.createElement('div', { key: section.tier, style: { marginTop: '18px' } },
+              React.createElement('h3', { style: { margin: '0 0 4px' } }, `${section.title} (${rows.length})`),
+              React.createElement('p', { style: { color: 'var(--unraid-text-secondary)', margin: '0 0 8px' } }, section.text),
+              rows.length === 0 ? React.createElement('div', { className: 'empty-state' }, 'Nothing here.') :
+              React.createElement('div', { className: 'table-container' },
+                React.createElement('table', null,
+                  React.createElement('thead', null,
+                    React.createElement('tr', null,
+                      React.createElement('th', null,
+                        React.createElement('input', {
+                          type: 'checkbox',
+                          onChange: (e) => {
+                            const visible = rows.map(r => r.key);
+                            setSelectedPlugins(prev => e.target.checked
+                              ? Array.from(new Set([...prev, ...visible]))
+                              : prev.filter(k => !visible.includes(k)));
+                          },
+                          checked: rows.every(r => selectedPlugins.includes(r.key))
+                        })
+                      ),
+                      React.createElement('th', null, 'Name'),
+                      React.createElement('th', null, 'Last changed'),
+                      React.createElement('th', null, 'Size'),
+                      React.createElement('th', null, 'Why it is listed')
+                    )
+                  ),
+                  React.createElement('tbody', null,
+                    rows.map(r => React.createElement('tr', { key: r.key },
+                      React.createElement('td', null,
+                        React.createElement('input', {
+                          type: 'checkbox',
+                          checked: selectedPlugins.includes(r.key),
+                          onChange: () => setSelectedPlugins(prev => prev.includes(r.key) ? prev.filter(k => k !== r.key) : [...prev, r.key])
+                        })
+                      ),
+                      React.createElement('td', null, r.isFolder ? `${r.name}/` : r.name, r.version ? ` (${r.version})` : ''),
+                      React.createElement('td', null, r.modified ? new Date(r.modified).toLocaleDateString() : '-'),
+                      React.createElement('td', null, formatSize(r.size) + (r.files !== undefined ? `, ${r.files} file${r.files === 1 ? '' : 's'}` : '')),
+                      React.createElement('td', null, r.note)
+                    ))
                   )
-                ),
-                React.createElement('tbody', null,
-                  rows.map(r => React.createElement('tr', { key: r.key },
-                    React.createElement('td', null,
-                      React.createElement('input', {
-                        type: 'checkbox',
-                        checked: selectedPlugins.includes(r.key),
-                        onChange: () => setSelectedPlugins(prev => prev.includes(r.key) ? prev.filter(k => k !== r.key) : [...prev, r.key])
-                      })
-                    ),
-                    React.createElement('td', null, r.kind === 'leftover' ? `${r.name}/` : r.name),
-                    React.createElement('td', null, r.version || '-'),
-                    React.createElement('td', null, formatSize(r.size)),
-                    React.createElement('td', null, r.note)
-                  ))
                 )
               )
             );
-          })(),
+          }),
           React.createElement('h3', { style: { margin: '24px 0 8px' } }, `Installed plugins (${plugins.installed.length}) - not touched`),
           React.createElement('div', { style: { color: 'var(--unraid-text-secondary)' } },
             plugins.installed.length ? plugins.installed.map(p => p.name + (p.version ? ` ${p.version}` : '')).join(', ') : 'None found'),
@@ -2490,7 +2517,7 @@ function App() {
               React.createElement('table', null,
                 React.createElement('tbody', null,
                   deletedPlugins.map(d => React.createElement('tr', { key: d.id },
-                    React.createElement('td', null, d.kind === 'leftover' ? `${d.name}/` : d.name),
+                    React.createElement('td', null, (d.kind === 'removed' || d.kind === 'error') ? d.name : `${d.name}/`),
                     React.createElement('td', null, new Date(d.deleted_at).toLocaleString()),
                     React.createElement('td', null, formatSize(d.size)),
                     React.createElement('td', null,
