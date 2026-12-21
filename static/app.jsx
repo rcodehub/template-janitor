@@ -2430,7 +2430,7 @@ function App() {
         })()
       ) : null,
       activeTab === 'plugins' ? React.createElement('div', { className: 'templates' },
-        React.createElement('div', { style: { border: '1px solid #e0a030', background: 'rgba(224,160,48,0.12)', borderRadius: '8px', padding: '12px 14px', margin: '8px 0 14px' } },
+        React.createElement('div', { style: { border: '1px solid var(--unraid-warning)', background: 'var(--unraid-bg-secondary)', color: 'var(--unraid-text-primary)', borderLeft: '4px solid var(--unraid-warning)', borderRadius: '8px', padding: '12px 14px', margin: '8px 0 14px' } },
           React.createElement('strong', null, 'Be careful - deleting the wrong thing can break a plugin or lose data.'),
           React.createElement('div', { style: { marginTop: '6px' } },
             'Only remove something when you are sure it is not used. Plugin settings, backup repositories, encryption keys and passwords can live in these folders and are not recoverable if they are lost without a copy. ' +
