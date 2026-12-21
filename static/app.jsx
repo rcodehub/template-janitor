@@ -595,6 +595,47 @@ function App() {
     alert(`Performed ${action} on ${selectedContainers.length} containers`);
   };
 
+  // Remove the selected containers (the container only: images, appdata and templates are kept)
+  const handleDeleteSelectedContainers = async () => {
+    const chosen = containers.filter(c => selectedContainers.includes(c.id));
+    if (chosen.length === 0) {
+      alert('No containers selected');
+      return;
+    }
+    const running = chosen.filter(c => c.state === 'running');
+    const list = chosen.map(c => `  - ${c.name}${c.state === 'running' ? ' (running)' : ''}`).join('\n');
+    const warn = running.length
+      ? `\n\n${running.length} of them ${running.length === 1 ? 'is' : 'are'} running and will be stopped first.`
+      : '';
+    if (!window.confirm(`Permanently remove ${chosen.length} container${chosen.length === 1 ? '' : 's'}?\n\n${list}${warn}\n\nImages, appdata and templates are not touched. This cannot be undone.`)) {
+      return;
+    }
+
+    setLoading(true);
+    const failed = [];
+    let removed = 0;
+    for (const c of chosen) {
+      try {
+        const response = await fetchWithAuth(`${API_URL}/api/containers/${encodeURIComponent(c.name)}?force=${c.state === 'running'}`, {
+          method: 'DELETE'
+        });
+        if (response.ok) {
+          removed++;
+        } else {
+          const data = await response.json().catch(() => ({}));
+          failed.push(`${c.name}: ${data.error || response.status}`);
+        }
+      } catch (error) {
+        console.error(`Error removing container ${c.name}:`, error);
+        failed.push(`${c.name}: request failed`);
+      }
+    }
+    setSelectedContainers([]);
+    await fetchContainers();
+    setLoading(false);
+    alert(`Removed ${removed} of ${chosen.length} containers.` + (failed.length ? `\n\nFailed:\n${failed.join('\n')}` : ''));
+  };
+
   // Sorting helper functions
   const handleTemplateSort = (column) => {
     if (templateSortBy === column) {
@@ -1660,6 +1701,15 @@ function App() {
             }, 
               React.createElement('i', { className: 'lni lni-reload' }),
               React.createElement('span', { style: { marginLeft: '4px' } }, 'Restart Selected')
+            ),
+            React.createElement('button', {
+              className: 'top-bar-button danger',
+              onClick: handleDeleteSelectedContainers,
+              disabled: loading,
+              title: 'Remove the selected containers (images and appdata are kept)'
+            },
+              React.createElement('i', { className: 'lni lni-trash-can' }),
+              React.createElement('span', { style: { marginLeft: '4px' } }, 'Delete Selected')
             )
           ),
           activeTab === 'containers' && selectedContainers.length === 0 && React.createElement('button', {

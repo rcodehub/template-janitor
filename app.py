@@ -1156,6 +1156,40 @@ def restart_container(container_name):
         return jsonify({'error': 'Failed to restart container'}), 500
 
 
+@app.route('/api/containers/<container_name>', methods=['DELETE'])
+@require_api_key
+def delete_container(container_name):
+    """Remove a container (its image and volumes/appdata are left alone).
+
+    A running container is only removed with ?force=true (it is stopped first)."""
+    if not validate_container_name(container_name):
+        return jsonify({'error': 'Invalid container name'}), 400
+
+    if not get_docker_client():
+        return jsonify({'error': 'Docker not available'}), 503
+
+    force = request.args.get('force', '').lower() == 'true'
+    try:
+        container = get_docker_client().containers.get(container_name)
+        # Never remove the container this app itself runs in
+        own = os.environ.get('HOSTNAME', '')
+        if own and (container.id.startswith(own) or own.startswith(container.id[:12])):
+            return jsonify({'error': 'Template Janitor cannot remove its own container'}), 409
+        state = container.attrs.get('State', {}).get('Status', container.status)
+        if state == 'running' and not force:
+            return jsonify({'error': 'Container is running; stop it first or confirm the forced removal'}), 409
+        container.remove(force=force)
+        return jsonify({
+            'success': True,
+            'message': f'Container {container_name} removed'
+        })
+    except docker.errors.NotFound:
+        return jsonify({'error': 'Container not found'}), 404
+    except Exception as e:
+        print(f"Error removing container: {e}")
+        return jsonify({'error': 'Failed to remove container'}), 500
+
+
 @app.route('/api/templates/cleanup', methods=['POST'])
 @require_api_key
 def cleanup_templates():

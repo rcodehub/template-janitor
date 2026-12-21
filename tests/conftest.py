@@ -11,6 +11,8 @@ KEY = "test-key"
 
 
 class FakeContainer:
+    removed = []
+
     def __init__(self, name):
         self.name = name
         self.id = "x" * 12
@@ -23,6 +25,9 @@ class FakeContainer:
         pass
 
     stop = restart = start
+
+    def remove(self, force=False):
+        FakeContainer.removed.append((self.name, force))
 
 
 class FakeDocker:

@@ -360,3 +360,28 @@ def test_remove_duplicates_keeps_the_properly_named_file(client, env):
     names = [d["filename"] for d in client.get("/api/deleted-templates", headers=H).json]
     assert "20261202-050421-my-Adminer.xml" in names
     assert client.post("/api/templates/duplicates", json={"dry_run": False}, headers=H).json["count"] == 0
+
+
+def test_delete_container_needs_key(client):
+    assert client.delete("/api/containers/plex").status_code == 401
+
+
+def test_delete_running_container_requires_force(client):
+    from conftest import FakeContainer
+    FakeContainer.removed.clear()
+    r = client.delete("/api/containers/plex", headers=H)  # the fake container is running
+    assert r.status_code == 409 and FakeContainer.removed == []
+    r = client.delete("/api/containers/plex?force=true", headers=H)
+    assert r.status_code == 200 and FakeContainer.removed == [("plex", True)]
+
+
+def test_delete_container_rejects_bad_name(client):
+    assert client.delete("/api/containers/..%2Fetc", headers=H).status_code in (400, 404)
+
+
+def test_delete_container_refuses_own_container(client, monkeypatch):
+    from conftest import FakeContainer
+    FakeContainer.removed.clear()
+    monkeypatch.setenv("HOSTNAME", "x" * 12)  # the fake containers' id
+    r = client.delete("/api/containers/plex?force=true", headers=H)
+    assert r.status_code == 409 and FakeContainer.removed == []
