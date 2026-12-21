@@ -1,6 +1,6 @@
 # TemplateJanitor for Unraid
 
-![Version](https://img.shields.io/badge/version-1.5.17-blue.svg)
+![Version](https://img.shields.io/badge/version-1.5.18-blue.svg)
 ![Unraid](https://img.shields.io/badge/Unraid-Compatible-orange.svg)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
