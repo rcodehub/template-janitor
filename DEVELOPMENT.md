@@ -526,3 +526,9 @@ curl -H "X-API-Key: your-key" http://localhost:8889/api/health
 - **Pull Requests** - Code contributions
 
 Happy coding! 🚀
+
+## Image vulnerability scan
+
+After every publish, the `scan` job in `.github/workflows/publish.yml` scans the exact image that was just pushed to ghcr.io (by digest, never `:latest`) with Trivy. It is report-only (`exit-code: '0'`), lists fixable medium-and-up findings in the run summary, and uploads the SARIF to the Security tab (category `trivy-image`). The job has only `contents: read` and `security-events: write` and uses no secrets.
+
+**Pinning rule:** `aquasecurity/trivy-action` must be pinned to a full 40-character commit SHA, never a tag (its tags were rewritten to malware in March 2026). `tests/test_workflows.py` fails on anything else. Dependabot's `github-actions` ecosystem proposes SHA updates. Before bumping by hand, check with `git ls-remote` that the release tag's commit is on trivy-action's `master` branch.
